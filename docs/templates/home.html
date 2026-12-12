@@ -7,9 +7,9 @@
         <div>
           <span class="garden-eyebrow">MON'S DIGITAL GARDEN</span>
           <h1 id="home-title">读书与行路</h1>
-          <p class="home-hero__intro"><span>记录学习与思考，也记下沿途所见。</span><span>让零散的日常，慢慢长成一座花园。</span></p>
+          <p class="home-hero__intro"><span>在北京读研，写 AI 和笔记工具，也记下沿途的山。</span><span>这里收着我做过的项目、绕过的弯路和一路上的思考。</span></p>
         </div>
-        <div class="home-hero__foot"><a class="garden-more-link" href="{{ config.extra.about_url|url }}">认识花园的主人 <span aria-hidden="true">↗</span></a><span>{{ blog.count }} 篇记录 · 持续生长</span></div>
+        <div class="home-hero__foot"><a class="garden-more-link" href="{{ config.extra.about_url|url }}">认识我 <span aria-hidden="true">↗</span></a><a class="garden-more-link" href="{{ 'projects/'|url }}">我的作品 <span aria-hidden="true">↗</span></a><span>{{ blog.count }} 篇记录</span></div>
       </div>
       <figure class="home-hero__epigraph">
         <span class="home-hero__note">写在扉页</span>
@@ -43,12 +43,17 @@
       {% if config.extra.rss_feed %}<div class="home-subscribe"><span class="garden-eyebrow">KEEP IN TOUCH</span><h3>下次更新，阅读器里见。</h3><p>让新写下的文字，安静抵达。</p><a class="garden-more-link" href="{{ config.extra.rss_feed|url|e }}">通过 RSS 订阅 <span aria-hidden="true">↗</span></a></div>{% endif %}
     </section>
 
-    <section class="home-reading" aria-labelledby="home-reading-title">
-      <header class="section-heading">
-        <div><span class="garden-eyebrow">RECENT ENTRIES</span><h2 id="home-reading-title">最近写下</h2></div>
-        <a class="garden-more-link" href="{{ 'archive/'|url }}">全部文章 <span aria-hidden="true">↗</span></a>
+    <section class="home-reading" aria-label="阅读入口">
+      <header class="home-switch">
+        <nav aria-label="首页文章">
+          <a href="#recent" data-home-tab="recent" aria-current="true">最近写下</a>
+          {% if blog.guides %}<a href="#start" data-home-tab="start">第一次来</a>{% endif %}
+          {% if blog.recently_updated %}<a href="#revised" data-home-tab="revised">最近修订</a>{% endif %}
+        </nav>
+        <a class="garden-more-link" href="{{ 'archive/'|url }}">全部 {{ blog.count }} 篇 <span aria-hidden="true">↗</span></a>
       </header>
-      <div class="home-reading__grid">
+      <div data-reading-history hidden></div>
+      <div class="home-reading__grid" data-home-panel id="recent">
         <div class="recent-notes">
           {% for post in blog.posts[:10] %}
             <article class="recent-note">
@@ -56,7 +61,7 @@
                 <span class="recent-note__number" aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
                 <div class="recent-note__copy">
                 <h3>{{ post.title|striptags|e }}</h3>
-                {% if post.blog_description_text %}<p>{{ post.blog_description_text|striptags|trim|truncate(120)|e }}</p>{% endif %}
+                {% if loop.index <= 3 and post.blog_description_text %}<p>{{ post.blog_description_text|striptags|trim|truncate(120)|e }}</p>{% endif %}
                 <div class="recent-note__meta">
                   <time{% if post.blog_publish_iso %} datetime="{{ post.blog_publish_iso|e }}"{% endif %}>{{ post.blog_publish_label[:10]|default("日期未记", true)|e }}</time>
                   <span>{{ post.blog_collection.label }}</span>
@@ -69,6 +74,29 @@
           {% endfor %}
         </div>
       </div>
+      {% if blog.guides %}
+      <div data-home-panel id="start">
+        {% for guide in blog.guides %}
+        <section class="home-guide">
+          <a href="{{ ('topics/#' ~ guide.id)|url|e }}"><h3>{{ guide.name|e }}</h3><span>{{ guide.posts|length }} 篇 →</span></a>
+          <p>{{ guide.description|e }}</p>
+          {% for post in guide.posts[:2] %}<a class="guide-note" href="{{ post.url|url|e }}">{{ post.title|striptags|e }} <span aria-hidden="true">↗</span></a>{% endfor %}
+        </section>
+        {% endfor %}
+        <a class="home-reading__more" href="{{ 'projects/'|url }}">从作品认识我 <span aria-hidden="true">→</span></a>
+      </div>
+      {% endif %}
+      {% if blog.recently_updated %}
+      <div data-home-panel id="revised">
+        {% for post in blog.recently_updated %}
+        <a class="home-revised" href="{{ post.url|url|e }}">
+          <time datetime="{{ post.blog_updated_iso|e }}">{{ post.blog_updated_label|e }} 修订</time>
+          <h3>{{ post.title|striptags|e }}</h3>
+          <span>首发于 {{ post.blog_publish_label[:10]|e }} · {{ post.blog_collection.label|e }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
       <a class="home-reading__more" href="{{ 'archive/'|url }}">继续翻阅全部 {{ blog.count }} 篇记录 <span aria-hidden="true">→</span></a>
     </section>
     </div>

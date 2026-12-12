@@ -7,12 +7,14 @@ import { metadataForArticle } from './management';
 import { checkPublication, needsPublicationCheck, type Publication } from './publication';
 import { draftPublicationUpdate } from './publication-baseline';
 import { publishDraft } from './publish';
+import { inspectDraft } from './publish-check';
+import { checkRemoteDraft } from './publish-check-server';
 
 type ImageObject = { size: number; arrayBuffer(): Promise<ArrayBuffer> };
 export type WritingServiceDependencies = {
   db: Pick<D1Database, 'prepare' | 'batch'>;
   getAccount: (owner: string) => Promise<GitCall>;
-  storage: { get(key: string): Promise<ImageObject | null> };
+  storage: { get(key: string): Promise<ImageObject | null>; head?(key: string): Promise<{size: number} | null> };
   request?: typeof fetch;
 };
 
@@ -147,6 +149,22 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
     return articleIndex.refresh(owner, options);
   }
 
+  async function checkPublish(owner: string, input: { id: string; revision: number }, remote = false) {
+    if (!input || typeof input.id !== 'string' || !UUID.test(input.id) || !Number.isInteger(input.revision) || input.revision < 1) throw new ApiError(400, '检查参数无效。');
+    const draft = await getDraft(owner, input.id);
+    if (draft.revision !== input.revision) throw new ApiError(409, '草稿已更新，请重新读取最新版本。');
+    const local = inspectDraft(draft);
+    const target = draft.source_path || (draft.filename ? newArticlePath(draft.collection, draft.filename) : null);
+    if (remote && target && !local.report.errors.length) {
+      const call = await getAccount(owner);
+      await checkRemoteDraft(draft, target, local, call, (name) => {
+        const key = `${encodeURIComponent(owner)}/${name}`;
+        return storage.head ? storage.head(key) : storage.get(key);
+      }, request);
+    }
+    return { draft, target, report: local.report };
+  }
+
   async function publish(owner: string, input: { id: string; revision: number }) {
     if (!input || typeof input.id !== 'string' || !UUID.test(input.id) || !Number.isInteger(input.revision) || input.revision < 1) throw new ApiError(400, '发布参数无效。');
     const { id, revision } = input;
@@ -160,6 +178,14 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
     const release = crypto.randomUUID();
     const path = draft.source_path || newArticlePath(draft.collection, draft.filename || '');
     const target = articleUrl(path);
+    // A client can skip preflight or publish after another article changed.
+    // Recheck blocking rules here, before claiming a publication revision.
+    // publishDraft verifies R2 sizes and the real Git base again at commit.
+    const local = inspectDraft(draft);
+    if (!local.report.errors.length && (local.report.order || local.references.some(ref => ref.kind === 'image'))) {
+      await checkRemoteDraft(draft, path, local, call, null, request);
+    }
+    if (local.report.errors.length) throw new ApiError(400, local.report.errors.join('\n'));
     // Saving a new revision/collection and claiming a publication both arbitrate
     // in SQL, so a stale in-memory draft cannot publish to its former column.
     const inserted = await db.prepare('INSERT OR IGNORE INTO publications (id,owner,draft_id,revision,state,url,target_path,title,created_at) SELECT ?,?,?,?,?,?,?,?,? FROM drafts WHERE id=? AND owner=? AND revision=? AND collection=? AND deleted_at IS NULL').bind(release, owner, id, revision, 'preparing', target, path, draft.title, new Date().toISOString(), id, owner, revision, draft.collection).run();
@@ -179,6 +205,7 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
         db.prepare("UPDATE publications SET state=?,error=NULL WHERE id=? AND owner=? AND state IN ('preparing','verifying') AND commit_sha=?").bind('submitted', release, owner, advancedSha),
         draftPublicationUpdate(db, { owner, draftId: id, path, blobSha: result.blobSha, firstPublishedAt: result.firstPublishedAt, expectedBaseSha: draft.base_sha }),
       ]);
+      await articleIndex.committed(owner, path, result.blobSha, result.markdown);
     } catch (error) {
       const message = error instanceof ApiError || (error instanceof Error && error.message.startsWith('文章信息')) ? (error as Error).message : '发布请求未完成。草稿已保留，请检查发布记录。';
       await db.prepare("UPDATE publications SET state=?,error=? WHERE id=? AND owner=? AND state IN ('preparing','verifying') AND (commit_sha IS ? OR commit_sha IS NULL)").bind(advancedSha ? 'verifying' : 'failed', message, release, owner, advancedSha).run();
@@ -208,6 +235,9 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
         catch (error) { if (error instanceof ApiError && error.status === 404) return; throw error; }
         if (current.sha !== blobSha) return;
         await draftPublicationUpdate(db, { owner, draftId: job.draft_id, path: targetPath, blobSha, firstPublishedAt: publishedAt, expectedBaseSha: draft.base_sha }).run();
+        if (current.encoding === 'base64' && current.content) {
+          await articleIndex.committed(owner, targetPath, blobSha, Buffer.from(current.content, 'base64').toString('utf8'));
+        }
       }
     }, request, Date.now(), Boolean(successor));
     // Another caller may have confirmed this job while remote reads were pending.
@@ -218,5 +248,5 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
     return current;
   }
 
-  return { saveDraft, getDraft, importArticle, publish, getPublication, getArticle, listDrafts, searchArticles, refreshArticleIndex };
+  return { saveDraft, getDraft, importArticle, checkPublish, publish, getPublication, getArticle, listDrafts, searchArticles, refreshArticleIndex };
 }

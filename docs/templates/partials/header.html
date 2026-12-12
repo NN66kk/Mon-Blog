@@ -27,6 +27,7 @@
       <a data-site-nav="home" href="{{ nav.homepage.url | url }}"{% if page.is_homepage %} class="is-active" aria-current="page"{% endif %}>首页</a>
       <a data-site-nav="articles" href="{{ 'archive/' | url }}"{% if articles_active %} class="is-active" aria-current="page"{% endif %}>文章</a>
       <a data-site-nav="topics" href="{{ 'topics/'|url }}"{% if src_uri == 'topics.md' %} class="is-active" aria-current="page"{% endif %}>主题与系列</a>
+      <a data-site-nav="projects" href="{{ 'projects/'|url }}"{% if src_uri == 'projects.md' %} class="is-active" aria-current="page"{% endif %}>作品</a>
       <a data-site-nav="about" href="{{ config.extra.about_url | url }}"{% if page.blog_is_about|default(false) %} class="is-active" aria-current="page"{% endif %}>关于我</a>
       {% if config.extra.rss_feed %}<a href="{{ config.extra.rss_feed|url|e }}" aria-label="RSS 订阅">RSS</a>{% endif %}
       <a href="{{ config.repo_url }}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only">（新窗口）</span></a>
@@ -80,6 +81,7 @@
             <span>{{ collection.mark }}</span><strong>{{ collection.label }}</strong><small>{{ collection.count }} 篇</small>
           </a>
         {% endfor %}
+        <a data-site-nav="projects" href="{{ 'projects/'|url }}"{% if src_uri == 'projects.md' %} aria-current="page"{% endif %}><span>作</span><strong>我的作品</strong><small>日常使用的工具</small></a>
         <a data-site-nav="about" href="{{ config.extra.about_url|url }}"{% if page.blog_is_about|default(false) %} aria-current="page"{% endif %}><span>我</span><strong>关于我</strong><small>认识花园的主人</small></a>
         {% if config.extra.rss_feed %}<a href="{{ config.extra.rss_feed|url|e }}"><span>订</span><strong>RSS 订阅</strong><small>在阅读器中接收新文章</small></a>{% endif %}
       </nav>

@@ -256,11 +256,18 @@ class DiscoveryTests(unittest.TestCase):
             prepare(config, pages)
             METADATA.on_post_build(config)
             metadata = json.loads((Path(config["site_dir"]) / "assets/search-posts.json").read_text())
-            self.assertEqual([{key: value for key, value in item.items() if key != "description"} for item in metadata], [
+            self.assertEqual([{key: item[key] for key in ("url", "collection", "date")} for item in metadata], [
                 {"url": "B-Notes/中文 note/", "collection": "Notes", "date": "2026-01-01"},
                 {"url": "B-Notes/undated/", "collection": "Notes", "date": ""},
             ])
             self.assertEqual(metadata[0]["description"], visible.blog_description_text)
+            self.assertEqual(metadata[0]["title"], visible.title)
+            self.assertEqual(metadata[0]["topics"], [])
+            self.assertEqual(metadata[0]["series"], "")
+            catalog = json.loads((Path(config["site_dir"]) / "assets/series-posts.json").read_text())
+            self.assertEqual([row["path"] for row in catalog],
+                             ["docs/B-Notes/中文 note.md", "docs/B-Notes/undated.md"])
+            self.assertIsNone(catalog[0]["order"])
 
     def test_discovery_templates_escape_names_and_preserve_article_links(self):
         with TemporaryDirectory() as directory:

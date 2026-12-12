@@ -4,7 +4,7 @@ import {
   type ToolAnnotations,
 } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { BLOG, COLLECTIONS, COLLECTION_IDS, composeMarkdown, newArticlePath } from './content';
+import { BLOG, COLLECTIONS, COLLECTION_IDS, composeMarkdown } from './content';
 import { standardArticle } from './article-templates';
 import { ApiError } from './github';
 import {
@@ -165,7 +165,7 @@ export function createBlogMcpServer(
       collections: COLLECTIONS,
       scopes: identity!.scopes,
       workflow:
-        '搜索 → 读取文章 → 导入草稿 → 修改 → 按用户要求发布 → 查询上线状态。搜索索引不完整时调用 refresh_article_index，无需打开写作室。',
+        '搜索 → 读取文章 → 导入草稿 → 修改 → prepare_publish 检查 → 按用户要求发布 → 查询上线状态。搜索索引不完整时调用 refresh_article_index，无需打开写作室。',
     }),
   );
   tool(
@@ -273,16 +273,15 @@ export function createBlogMcpServer(
   );
   tool(
     'prepare_publish',
-    '检查草稿版本、标题、正文和 YAML，返回预览。只做内容检查，不提交，不验证远端版本；发布时仍会检查 GitHub 冲突。',
+    '检查草稿、主题、摘要、系列与图片，返回预览和检查报告。默认仅检查内容，check_remote=true 时还只读核对仓库版本、站内引用、图片和系列序号。不会提交或发布。',
     'content:read',
-    z.object({ id, expected_revision: revision }).strict(),
-    read,
-    async ({ id, expected_revision }) => {
-      const draft = await writing.getDraft(owner, id);
-      if (draft.revision !== expected_revision)
-        throw new ApiError(409, '草稿已更新，请重新读取最新版本。');
-      if (!draft.title.trim() || !draft.body.trim())
-        throw new ApiError(400, '请填写文章标题和正文。');
+    z.object({ id, expected_revision: revision, check_remote: z.boolean().optional() }).strict(),
+    { ...read, openWorldHint: true },
+    async ({ id, expected_revision, check_remote }) => {
+      const { draft, target, report } = await writing.checkPublish(
+        owner, { id, revision: expected_revision }, check_remote,
+      );
+      if (report.errors.length) throw new ApiError(400, report.errors.join('\n'));
       let preview: string;
       try {
         preview = composeMarkdown(draft, 'preview');
@@ -296,13 +295,10 @@ export function createBlogMcpServer(
         id,
         revision: draft.revision,
         title: draft.title,
-        target_path:
-          draft.source_path ||
-          (draft.filename
-            ? newArticlePath(draft.collection, draft.filename)
-            : null),
+        target_path: target,
         content_checked: true,
-        remote_checked: false,
+        remote_checked: report.remote_checked,
+        checks: report,
         preview: preview.replace(
           /\n?<!-- publisher-release:preview -->\n?/,
           '',

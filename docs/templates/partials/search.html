@@ -5,7 +5,10 @@
       <div>
         <span class="garden-search__eyebrow">SEARCH THE GARDEN</span>
         <h2 id="site-search-title">找回某一页，某个念头。</h2>
-        <p>全文搜索 · 查找标题、正文与记得的片段</p>
+        <div class="garden-search-scope" role="group" aria-label="搜索范围">
+          <button type="button" data-search-scope="all" aria-pressed="true">全文搜索</button>
+          <button type="button" data-search-scope="titles" aria-pressed="false">标题与主题</button>
+        </div>
       </div>
       <button class="garden-search__close" type="button" aria-label="关闭搜索" data-site-search-close>
         {% include ".icons/material/close.svg" %}
@@ -47,6 +50,10 @@
           {% endif %}
         </div>
 
+        <div data-title-results hidden>
+          <div class="garden-title-count" role="status" aria-live="polite"></div>
+          <div class="garden-title-list"></div>
+        </div>
         <div class="md-search-result" data-md-component="search-result">
           <div class="md-search-result__meta" role="status" aria-live="polite" aria-atomic="true">{{ lang.t("search.result.initializer") }}</div>
           <ol class="md-search-result__list" role="presentation"></ol>

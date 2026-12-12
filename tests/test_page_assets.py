@@ -1,0 +1,50 @@
+from importlib.metadata import version
+from pathlib import Path
+import re
+import unittest
+
+import material
+from mkdocs.exceptions import PluginError
+
+from hooks import page_assets
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PageAssetsTests(unittest.TestCase):
+    def test_pinned_material_search_is_wrapped_once(self):
+        bundle = Path(material.__file__).parent / "templates" / page_assets.MATERIAL_BUNDLE
+        source = bundle.read_text(encoding="utf-8")
+        result = page_assets.defer_search(source, version("mkdocs-material"))
+        self.assertEqual(result.count("function searchOnIntent("), 1)
+        self.assertEqual(result.count(page_assets.INDEX_REQUEST), 1)
+        self.assertEqual(result.count("new XMLHttpRequest"), source.count("new XMLHttpRequest"))
+        self.assertIn("search/search_index.js", result)
+
+    def test_material_upgrades_or_ambiguous_bundles_need_review(self):
+        request = page_assets.INDEX_REQUEST
+        for source, installed in (
+            (request, "9.8.0"),
+            ("", page_assets.MATERIAL_VERSION),
+            (request * 2, page_assets.MATERIAL_VERSION),
+        ):
+            with self.subTest(installed=installed, length=len(source)):
+                with self.assertRaises(PluginError):
+                    page_assets.defer_search(source, installed)
+
+    def test_fonts_keep_every_regular_subset_and_skip_other_faces(self):
+        folder = ROOT / "docs" / page_assets.FONT_DIR
+        original = (folder / "style.css").read_text(encoding="utf-8")
+        display = page_assets.display_faces(original)
+        urls = re.findall(r"url\('([^']+)'\)", display)
+        expected = set((folder / "files").glob("lxgwwenkai-regular-subset-*.woff2"))
+        self.assertTrue(expected)
+        self.assertEqual({folder / url for url in urls}, expected)
+        self.assertEqual(display.count("font-display: swap"), len(expected))
+        self.assertEqual(display.count("unicode-range:"), len(expected))
+        self.assertLess(len(display), len(original) // 2)
+        css = (ROOT / "docs/css/00-tokens.css").read_text(encoding="utf-8")
+        self.assertNotIn("@import", css)
+        self.assertIn("lxgw-wenkai/display.css", (ROOT / "docs/templates/main.html").read_text())
+        self.assertNotIn("tex-mml-chtml.js", (ROOT / "mkdocs.yml").read_text())

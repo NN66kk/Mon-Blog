@@ -69,6 +69,10 @@ async function handle(request: Request) {
       if (!object) throw new ApiError(404, '图片不存在。');
       return new Response(object.body, { headers: { 'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
     }
+    if (route === 'publish-check' && request.method === 'POST') {
+      const { report } = await writing.checkPublish(owner, await jsonBody(request), true);
+      return response(report);
+    }
     if (route === 'publish' && request.method === 'POST') {
       return response(await writing.publish(owner, await jsonBody(request)));
     }

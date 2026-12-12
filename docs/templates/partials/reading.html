@@ -1,0 +1,26 @@
+<div class="reader-resume" data-resume-prompt hidden>
+  <button type="button" data-resume>继续上次阅读</button>
+  <button type="button" data-start-over>从头读</button>
+</div>
+<button type="button" class="reader-leave" data-leave-focus hidden>退出专注</button>
+<dialog id="reader-options" aria-labelledby="reader-heading">
+  <form method="dialog">
+    <header><h2 id="reader-heading">阅读设置</h2><button value="close" autofocus aria-label="关闭阅读设置">关闭</button></header>
+    {% for key, title, choices in [
+      ('font', '正文字体', [('wenkai','文楷'),('sans','系统黑体'),('song','宋体')]),
+      ('size', '字号', [('small','小'),('normal','标准'),('large','大')]),
+      ('spacing', '行间距', [('tight','紧凑'),('normal','标准'),('loose','宽松')]),
+      ('width', '正文宽度', [('narrow','窄'),('normal','标准'),('wide','宽')])
+    ] %}
+    <fieldset data-option="{{ key }}"><legend>{{ title }}</legend>
+      {% for value, label in choices %}<button type="button" data-value="{{ value }}" aria-pressed="false">{{ label }}</button>{% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div class="reader-actions">
+      <label><input type="checkbox" data-memory> 记住本机阅读位置</label>
+      <button type="button" data-clear-history>清空记录</button>
+    </div>
+    <p class="reader-hint" role="status" data-reader-status>最近 12 篇仅保存在此浏览器。</p>
+    <footer><button type="button" data-reader-reset>恢复默认排版</button><button value="focus" class="reader-focus">专注阅读</button></footer>
+  </form>
+</dialog>

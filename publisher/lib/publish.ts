@@ -1,5 +1,7 @@
 import { composeMarkdown, relativeAsset, REPO } from './content';
 import { ApiError, commitArticle, readArticle, type GitAsset, type GitCall } from './github';
+import { privateImages } from './management';
+import { IMAGE_COUNT_LIMIT, IMAGE_BYTE_LIMIT } from './publish-check';
 
 type DraftToPublish = {
   id: string;
@@ -24,7 +26,7 @@ export async function publishDraft(
   now = new Date().toISOString(),
 ) {
   const firstPublishedAt = draft.first_published_at || (!draft.source_path ? now : null);
-  const names = [...new Set(Array.from(draft.body.matchAll(/\/api\/media\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))/g), m => m[1]))];
+  const names = privateImages(draft.body);
   const assetFolder = `docs/assets/publisher/${draft.id}`;
   const published = new Map<string, string>();
   if (draft.source_path && names.length) {
@@ -40,7 +42,7 @@ export async function publishDraft(
       if (!(error instanceof ApiError && error.status === 404)) throw error;
     }
   }
-  if (names.filter(name => !published.has(name)).length > 12) throw new ApiError(400, '每次发布最多支持 12 张新图片。');
+  if (names.filter(name => !published.has(name)).length > IMAGE_COUNT_LIMIT) throw new ApiError(400, '每次发布最多支持 12 张新图片。');
   const assets: GitAsset[] = [];
   let body = draft.body;
   let total = 0;
@@ -57,12 +59,12 @@ export async function publishDraft(
     const object = await loadImage(name);
     if (!object) throw new ApiError(400, '有图片上传未完成，请重新插入图片后发布。');
     total += object.size;
-    if (total > 20 * 1024 * 1024) throw new ApiError(400, '本次图片总大小超过 20 MB，请压缩后发布。');
+    if (total > IMAGE_BYTE_LIMIT) throw new ApiError(400, '本次图片总大小超过 20 MB，请压缩后发布。');
     assets.push({ path: assetPath, base64: Buffer.from(await object.arrayBuffer()).toString('base64') });
   }
   if (body.includes('/api/media/')) throw new ApiError(400, '正文含无效的临时图片地址，请重新插入图片。');
   const markdown = composeMarkdown({ ...draft, body, first_published_at: firstPublishedAt }, release, now);
   const result = await commitArticle(call, { path, baseSha: draft.base_sha, markdown, title: draft.title, release, assets }, beforeAdvance);
   const blobSha = result.blobSha || (await readArticle(call, path, result.commitSha)).sha;
-  return { ...result, blobSha, firstPublishedAt };
+  return { ...result, blobSha, firstPublishedAt, markdown };
 }

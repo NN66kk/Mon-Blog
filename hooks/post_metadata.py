@@ -24,6 +24,10 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 from shared.content_contract import CONTRACT, RULES
 from hooks.rss_content import full_text_html
+from hooks.reading_paths import (
+    CURATION, EXAM_PARTS, build_exam_index, build_guides, connect_articles,
+    connect_backlinks, load_curation,
+)
 
 FRONT_MATTER_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
 FENCED_CODE_RE = re.compile(r"^\s*(```|~~~).*?^\s*\1\s*$", re.MULTILINE | re.DOTALL)
@@ -468,6 +472,8 @@ def on_nav(nav, config, files):
     _feed_pages = []
     docs_dir = Path(str(config["docs_dir"]))
     extra = _config_extra(config)
+    curation = load_curation()
+    aliases = curation["aliases"]
     collections = extra.get("collections", {})
     if not isinstance(collections, Mapping):
         collections = {}
@@ -518,6 +524,8 @@ def on_nav(nav, config, files):
             and status != "redirect"
         )
         is_listed = bool(is_article and status not in UNLISTED_STATUSES)
+        supplement = curation["supplements"].get(src_uri, {}) if is_listed else {}
+        page.blog_fallback_title = supplement.get("title", "")
 
         publish_parts = _publish_parts_from_value(
             meta.get("published_at")
@@ -563,18 +571,20 @@ def on_nav(nav, config, files):
         elif is_article or is_about:
             auto_description = _description_from_markdown(docs_dir / src_uri)
 
-        final_description = description or excerpt or auto_description
+        final_description = (description or excerpt
+                             or _clean_description(supplement.get("description")) or auto_description)
         if final_description:
             meta["description"] = final_description
 
-        tags = _normalize_tags(meta.get("tags") or front_matter.get("tags"))
+        original_tags = _normalize_tags(meta.get("tags") or front_matter.get("tags"))
+        tags = _normalize_tags(original_tags + supplement.get("tags", []))
         legacy_tag = _normalize_text(collection.get("legacy_tag")) if collection else ""
-        topic_tags = [
-            tag
+        topic_tags = _normalize_tags([
+            aliases.get(tag.casefold(), tag)
             for tag in tags
             if tag.casefold() != legacy_tag.casefold()
             and tag.casefold() not in GENERIC_TAGS
-        ]
+        ])
 
         page.blog_status = status
         page.blog_src_uri = src_uri
@@ -617,10 +627,18 @@ def on_nav(nav, config, files):
         page.blog_series_position = None
         page.blog_series_previous = None
         page.blog_series_next = None
-        page.blog_tags_text = " ".join(tags)
+        page.blog_tags_text = " ".join(_normalize_tags(tags + topic_tags))
         page.blog_newer_page = None
         page.blog_older_page = None
         page.blog_related_pages = []
+        page.blog_related_topics = {}
+        page.blog_backlinks = []
+        page.blog_guide = None
+        page.blog_guide_next = None
+        page.blog_guide_position = None
+        page.blog_exam_part = ""
+        page.blog_exam_year = ""
+        page.blog_exam_peers = []
         page.blog_related_by_topic = bool(topic_tags)
 
         if is_listed:
@@ -634,31 +652,21 @@ def on_nav(nav, config, files):
         reverse=True,
     )
 
-    # Second pass: reading paths and related notes use the same ordered post set.
-    for index, page in enumerate(posts):
-        page.blog_newer_page = posts[index - 1] if index > 0 else None
-        page.blog_older_page = posts[index + 1] if index + 1 < len(posts) else None
-
-        page_topics = {tag.casefold() for tag in page.blog_topic_tags}
-        candidates: list[tuple[int, int, Any]] = []
-        for candidate_index, candidate in enumerate(posts):
-            if candidate is page:
-                continue
-            candidate_topics = {tag.casefold() for tag in candidate.blog_topic_tags}
-            shared = len(page_topics & candidate_topics)
-            same_collection = (
-                page.blog_collection_key == candidate.blog_collection_key
-            )
-            # A broad collection is not enough to recommend the next read.
-            # Untagged notes still offer their collection and archive links.
-            if shared == 0:
-                continue
-            score = shared * 100 + (10 if same_collection else 0)
-            candidates.append((score, -candidate_index, candidate))
-        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        page.blog_related_pages = [item[2] for item in candidates[:3]]
+    # Undated posts remain discoverable without assigning a false chronology.
+    dated = [page for page in posts if page.blog_publish_key]
+    for newer, older in zip(dated, dated[1:]):
+        newer.blog_older_page = older
+        older.blog_newer_page = newer
 
     topics, series = _discovery_views(posts)
+    for topic in topics:
+        topic["alias_ids"] = [
+            _discovery_anchor("topic", old) for old, new in aliases.items()
+            if old != new.casefold() and new.casefold() == topic["name"].casefold()
+        ]
+    guides = build_guides(posts, curation["guides"])
+    exam_rows = build_exam_index(series)
+    connect_articles(posts)
     home_topics = [
         topic for name in ("AI", "Obsidian", "徒步", "个人思考")
         for topic in topics if topic["name"].casefold() == name.casefold()
@@ -701,6 +709,10 @@ def on_nav(nav, config, files):
     blog = {
         "posts": posts,
         "recent": posts[:7],
+        "recently_updated": sorted(
+            (page for page in dated if page.blog_updated_key > page.blog_publish_key),
+            key=lambda page: page.blog_updated_key, reverse=True,
+        )[:10],
         "about": about,
         "count": len(posts),
         "collection_order": collection_order,
@@ -709,11 +721,24 @@ def on_nav(nav, config, files):
         "posts_by_collection": posts_by_collection,
         "topics": topics,
         "home_topics": home_topics,
+        "guides": guides,
+        "exam_rows": exam_rows,
+        "exam_parts": EXAM_PARTS,
         "series": series,
         "feed_count": len(_feed_entries(config)),
     }
     nav.blog = blog
     return nav
+
+
+def on_env(env, config, files):
+    connect_backlinks(_feed_pages, config.get("site_url"))
+    return env
+
+
+def on_serve(server, config, builder):
+    server.watch(str(CURATION))
+    return server
 
 
 def _feed_datetime(value: str) -> datetime | None:
@@ -742,6 +767,14 @@ def _feed_entries(config):
     return eligible[:_feed_item_limit(config)]
 
 
+def _source_sha(config, page):
+    path = Path(config["docs_dir"]) / page.blog_src_uri
+    if not path.is_file():
+        return None
+    source = path.read_bytes()
+    return hashlib.sha1(f"blob {len(source)}\0".encode() + source).hexdigest()
+
+
 def on_post_build(config):
     """Write RSS from the same public model, without inventing publication dates."""
 
@@ -749,7 +782,17 @@ def on_post_build(config):
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.write_text(json.dumps([
         {"url": page.url, "collection": page.blog_collection.get("label", ""),
+         "title": HTML_TAG_RE.sub("", str(page.title)),
+         "topics": page.blog_topic_tags, "series": page.blog_series_name,
          "date": page.blog_publish_label[:10], "description": page.blog_description_text}
+        for page in _feed_pages if page.blog_is_listed
+    ], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # The writer checks links and series against public articles only.
+    (metadata_path.parent / "series-posts.json").write_text(json.dumps([
+        {"path": "docs/" + page.blog_src_uri, "series": page.blog_series_name,
+         "sha": _source_sha(config, page),
+         "order": page.blog_series_order, "topics": page.blog_topic_tags}
         for page in _feed_pages if page.blog_is_listed
     ], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -822,6 +865,11 @@ def on_page_markdown(markdown, page, config, files):
     ):
         return markdown
 
+    # MkDocs re-reads front matter after on_nav. Keep a future author's own
+    # heading or title in preference to the label for a legacy filename.
+    fallback = getattr(page, "blog_fallback_title", "")
+    if fallback and not page.meta.get("title") and not re.search(r"^#\s+", markdown, re.M):
+        page.meta["title"] = fallback
     lines: list[str] = []
     first_h1_seen = False
     active_fence = ""

@@ -816,6 +816,53 @@ details[open] > summary > .details-chevron {
   white-space: nowrap;
   color: #3a66a4;
 }
+.local-copies {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.local-copies > div,
+.publish-check-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.publish-check-actions {
+  justify-content: end;
+}
+.draft-hints {
+  margin: -10px 0 16px;
+  color: #415d78;
+  font-size: 14px;
+}
+.series-settings summary,
+.draft-hints summary,
+.local-copies summary {
+  cursor: pointer;
+  color: #315a86;
+  overflow-wrap: anywhere;
+}
+.series-settings label {
+  margin-top: 10px;
+}
+.publish-report {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.publish-report ul {
+  list-style: disc;
+  padding-inline-start: 1.5em;
+}
+.publish-errors {
+  color: #a53e39;
+}
 .message {
   display: flex;
   align-items: center;

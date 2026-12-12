@@ -51,3 +51,13 @@ test("rejects an entry when any query term is missing", () => {
     false,
   );
 });
+
+test("exact topics intersect collection and query without matching unrelated words", () => {
+  const entry = {collection: "B", searchText: "domain names 雨", topics: ["AI 编程"]};
+  assert.equal(archiveEntryMatches(entry, "AI"), false);
+  assert.equal(archiveEntryMatches(entry, "雨", "B", "AI"), false);
+  assert.equal(archiveEntryMatches(entry, "雨", "B", "ＡＩ 编程"), true);
+  assert.equal(archiveEntryMatches(entry, "AI", "B", "AI 编程"), false);
+  assert.equal(archiveEntryMatches({...entry, searchText: "用AI编程"}, "AI", "B"), true);
+  assert.equal(archiveEntryMatches(entry, "", "D", "AI 编程"), false);
+});

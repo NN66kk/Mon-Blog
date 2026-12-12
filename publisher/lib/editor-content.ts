@@ -35,11 +35,13 @@ export function metadataFields(source: string) {
       ) || 'date';
     return {
       title: fieldText(data.title),
+      series: fieldText(data.series),
+      seriesOrder: fieldText(data.series_order),
       date: fieldText(data[dateField]),
       dateField,
     };
   } catch {
-    return { title: '', date: '', dateField: 'date' };
+    return { title: '', series: '', seriesOrder: '', date: '', dateField: 'date' };
   }
 }
 

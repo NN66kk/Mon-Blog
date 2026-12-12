@@ -214,6 +214,9 @@ void test('an acknowledged Git write survives failed database confirmation and r
   assert.equal(draft.base_sha, 'published-blob');
   assert.equal(draft.source_path, path);
   assert.ok(draft.first_published_at);
+  const cache = h.sqlite.prepare('SELECT sha,title FROM article_cache WHERE owner=? AND path=?').get(owner, path);
+  assert.equal(cache?.sha, 'published-blob');
+  assert.equal(cache?.title, '中文标题');
   assert.equal(writes, 1);
 });
 
@@ -275,4 +278,55 @@ void test('a slow publication poll cannot regress a concurrent live confirmation
   release.resolve();
   assert.equal((await slow).state, 'live');
   assert.equal(h.sqlite.prepare('SELECT state FROM publications WHERE id=?').get(id)?.state, 'live');
+});
+
+void test('a successful publication updates the article index from the exact committed Markdown without a separate sync', async t => {
+  let target = '';
+  let treeContent = '';
+  let writes = 0;
+  const h = setup(t, async (url, method, input) => {
+    if (url.endsWith('/git/ref/heads/main')) return { object: { sha: 'head' } };
+    if (url.includes('/contents/')) throw new ApiError(404, 'Missing');
+    if (url.endsWith('/git/commits/head')) return { tree: {sha: 'parent'} };
+    if (url.endsWith('/git/trees') && method === 'POST') {
+      const file = (input as {tree: {path:string;content:string}[]}).tree[0];
+      target = file.path;
+      treeContent = file.content;
+      return {sha: 'tree', tree: [{path: target, sha:'new-blob'}]};
+    }
+    if (url.endsWith('/git/commits') && method === 'POST') return { sha: 'commit' };
+    if (url.endsWith('/git/refs/heads/main') && method === 'PATCH') { writes++; return {}; }
+    if (url.includes('/git/trees/main')) return {tree: [{type:'blob', path:target, sha:'new-blob'}]};
+    throw new Error('Unexpected Git read');
+  });
+  await h.service.saveDraft(owner, freshDraft());
+  const input = {id: draftId, revision:1};
+  assert.equal((await h.service.publish(owner, input)).state, 'submitted');
+  assert.match(treeContent, /中文标题/);
+  const result = await h.service.searchArticles(owner, {query: '中文标题'});
+  assert.equal(result.index_complete, true);
+  assert.equal(result.total, 1);
+  assert.deepEqual(result.articles[0].tags, ['写作']);
+  assert.equal((await h.service.publish(owner, input)).state, 'submitted');
+  assert.equal(writes, 1);
+});
+
+void test('preflight is read-only, enforces ownership and cannot be bypassed by calling publish directly', async t => {
+  const h = setup(t, async (url, method = 'GET') => {
+    assert.match(url, /git\/trees\/main/);
+    assert.equal(method, 'GET');
+    return { tree: [] };
+  });
+  await h.service.saveDraft(owner, freshDraft({body:'![](missing.png)'}));
+  const input = { id:draftId, revision:1 };
+  const local = await h.service.checkPublish(owner, input);
+  assert.equal(local.report.remote_checked, false);
+  assert.equal(h.accountReads(), 0);
+  await assert.rejects(h.service.checkPublish('another-owner', input, true), /找不到/);
+  await assert.rejects(h.service.checkPublish(owner, { ...input, revision:2 }, true), /草稿已更新/);
+  const result = await h.service.checkPublish(owner, input, true);
+  assert.match(result.report.errors.join(), /缺少图片/);
+  await assert.rejects(h.service.publish(owner, input), /缺少图片/);
+  assert.equal(h.sqlite.prepare('SELECT count(*) AS count FROM publications').get()?.count, 0);
+  assert.equal(h.sqlite.prepare('SELECT count(*) AS count FROM article_cache').get()?.count, 0);
 });

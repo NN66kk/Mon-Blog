@@ -4,6 +4,10 @@
 {% set is_about = page.blog_is_about|default(false) if page else false %}
 {% set page_type = page.blog_page_type|default("page", true) if page else "page" %}
 
+{% block fonts %}
+  <link rel="stylesheet" href="{{ 'assets/fonts/lxgw-wenkai/display.css'|url }}">
+{% endblock %}
+
 {% block extrahead %}
   {{ super() }}
   {% if config.extra.rss_feed %}<link rel="alternate" type="application/rss+xml" title="{{ config.site_name|e }} · RSS" href="{{ config.extra.rss_feed|url|e }}">{% endif %}

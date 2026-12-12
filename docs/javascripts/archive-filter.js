@@ -16,200 +16,237 @@ function getArchiveQueryTokens(query) {
   return normalizeArchiveText(query).split(" ").filter(Boolean);
 }
 
-function archiveEntryMatches(entry, query, collection = "") {
-  const selectedCollection = ARCHIVE_COLLECTIONS.has(collection)
-    ? collection
-    : "";
+function archiveTextIncludes(text, token) {
+  // Avoid matching AI in English words such as "plain" or "brains".
+  return token === "ai" ? /(^|[^a-z])ai(?![a-z])/.test(text) : text.includes(token);
+}
 
-  if (selectedCollection && entry.collection !== selectedCollection) {
-    return false;
-  }
-
-  const searchText = normalizeArchiveText(entry.searchText);
-  return getArchiveQueryTokens(query).every((token) => searchText.includes(token));
+function archiveEntryMatches(entry, query, collection = "", topic = "") {
+  if (ARCHIVE_COLLECTIONS.has(collection) && entry.collection !== collection) return false;
+  if (topic && !(entry.topics || []).some((name) =>
+    normalizeArchiveText(name) === normalizeArchiveText(topic))) return false;
+  const text = entry.normalized || normalizeArchiveText(entry.searchText);
+  return getArchiveQueryTokens(query).every((token) => archiveTextIncludes(text, token));
 }
 
 function initializeArchiveFilter(root = document) {
   const archive = root.querySelector("[data-archive-root]");
-
-  if (!archive || archive.dataset.archiveFilterBound === "true") {
-    return;
+  if (!archive || archive.dataset.archiveFilterBound) return;
+  const get = (selector) => archive.querySelector(selector);
+  const input = get("[data-archive-search]");
+  const topic = get("[data-archive-topic]");
+  const sort = get("[data-archive-sort]");
+  const timeline = get("[data-archive-timeline]");
+  const yearNav = get(".archive-years");
+  const buttons = [...archive.querySelectorAll("button[data-archive-collection]")];
+  const densityButtons = [...archive.querySelectorAll("[data-density]")];
+  const entries = [...archive.querySelectorAll("[data-archive-card]")].map((card) => ({
+    card,
+    collection: card.dataset.archiveCollection,
+    topics: JSON.parse(card.dataset.topics || "[]"),
+    normalized: normalizeArchiveText(card.dataset.archiveSearch),
+    published: card.dataset.published,
+    updated: card.dataset.updated || card.dataset.published,
+    revision: card.dataset.revision,
+  }));
+  if (!entries.length) return;
+  const params = new URL(location.href).searchParams;
+  const collection = params.get("collection");
+  let chosen = ARCHIVE_COLLECTIONS.has(collection) ? collection : "";
+  input.value = params.get("filter") || params.get("q") || "";
+  sort.value = params.get("sort") === "updated" ? "updated" : "published";
+  const requested = params.get("topic");
+  if (requested) {
+    const option = [...topic.options].find(o =>
+      normalizeArchiveText(o.value) === normalizeArchiveText(requested));
+    // An obsolete or unknown topic must not silently display the whole site.
+    if (!option) topic.add(new Option(requested, requested));
+    topic.value = option?.value || requested;
   }
 
-  const input = archive.querySelector("[data-archive-search]");
-  const clearButton = archive.querySelector("[data-archive-clear]");
-  const resetButton = archive.querySelector("[data-archive-reset]");
-  const emptyResetButton = archive.querySelector("[data-archive-empty-reset]");
-  const result = archive.querySelector("[data-archive-results]");
-  const timeline = archive.querySelector("[data-archive-timeline]");
-  const emptyState = archive.querySelector("[data-archive-empty]");
-  const cards = Array.from(archive.querySelectorAll("[data-archive-card]"));
-  const yearSections = Array.from(archive.querySelectorAll("[data-archive-year]"));
-  const collectionButtons = Array.from(
-    archive.querySelectorAll(
-      "[data-archive-collections] button[data-archive-collection]",
-    ),
-  );
-
-  if (!input || !result || !timeline || !emptyState || !cards.length) {
-    return;
-  }
-
-  let selectedCollection = "";
-
-  try {
-    const initialUrl = new URL(window.location.href);
-    const initialCollection = initialUrl.searchParams.get("collection") || "";
-    const initialQuery = initialUrl.searchParams.get("q") || "";
-
-    selectedCollection = ARCHIVE_COLLECTIONS.has(initialCollection)
-      ? initialCollection
-      : "";
-    input.value = initialQuery;
-  } catch (error) {
-    selectedCollection = "";
-  }
-
-  function updateUrl() {
-    if (typeof window === "undefined" || !window.history?.replaceState) {
-      return;
+  function syncUrl() {
+    const url = new URL(location.href);
+    url.searchParams.delete("q");
+    for (const [key, value] of Object.entries({
+      filter: input.value.trim(), collection: chosen, topic: topic.value,
+      sort: sort.value === "updated" ? "updated" : "",
+    })) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
     }
-
-    try {
-      const url = new URL(window.location.href);
-      const query = normalizeArchiveText(input.value);
-
-      if (query) {
-        url.searchParams.set("q", query);
-      } else {
-        url.searchParams.delete("q");
-      }
-
-      if (selectedCollection) {
-        url.searchParams.set("collection", selectedCollection);
-      } else {
-        url.searchParams.delete("collection");
-      }
-
-      window.history.replaceState(window.history.state, "", url);
-    } catch (error) {
-      // Filtering remains fully functional when URL state is unavailable.
-    }
+    if (url.hash.startsWith("#archive-year-")) url.hash = "";
+    try { history.replaceState(history.state, "", url); } catch { /* optional */ }
   }
 
-  function updateCollectionControls(query) {
-    collectionButtons.forEach((button) => {
-      const collection = button.dataset.archiveCollection || "";
-      const isActive = collection === selectedCollection;
-      const count = cards.filter((card) => archiveEntryMatches(
-        {
-          collection: card.dataset.archiveCollection || "",
-          searchText: card.dataset.archiveSearch || "",
-        },
-        query,
-        collection,
-      )).length;
-      const countTarget = button.querySelector("[data-archive-count]");
+  const densityKey = "mon:archive-density:" + location.pathname;
+  function setDensity(value) {
+    archive.dataset.densityMode = value === "compact" ? value : "normal";
+    densityButtons.forEach(btn => btn.setAttribute("aria-pressed",
+      String(btn.dataset.density === archive.dataset.densityMode)));
+  }
+  let saved;
+  try { saved = localStorage.getItem(densityKey); } catch { /* optional */ }
+  setDensity(saved);
+  densityButtons.forEach(btn => btn.addEventListener("click", () => {
+    setDensity(btn.dataset.density);
+    try { localStorage.setItem(densityKey, btn.dataset.density); } catch { /* optional */ }
+  }));
 
-      button.classList.toggle("is-active", isActive);
-      button.setAttribute("aria-pressed", String(isActive));
+  function makeNode(tag, className, text = "") {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
 
-      if (countTarget) {
-        countTarget.textContent = String(count);
+  // Move the original links instead of duplicating the archive for each sort order.
+  const groups = new Map();
+  function groupCards() {
+    groups.clear();
+    const ordered = [...entries];
+    if (sort.value === "updated") ordered.sort((a,b) => b.revision.localeCompare(a.revision));
+    const sections = document.createDocumentFragment();
+    yearNav.replaceChildren(makeNode("span", "", "按年翻阅"));
+    for (const entry of ordered) {
+      const date = entry[sort.value];
+      const year = date.slice(0,4) || "未定";
+      const month = date.slice(5,7);
+      const time = entry.card.querySelector("time");
+      time.firstElementChild.textContent = date.slice(5) || "—";
+      time.removeAttribute("datetime");
+      if (date) time.dateTime = date;
+      time.title = date ? (sort.value === "updated" ? "更新于 " : "首发于 ") + date : "日期未记";
+      if (!groups.has(year)) {
+        const section = makeNode("section", "archive-year");
+        const heading = makeNode("header", "archive-year__header");
+        const h2 = makeNode("h2", "", year);
+        h2.id = "archive-year-" + year;
+        const toggle = makeNode("button", "archive-fold");
+        toggle.type = "button";
+        toggle.setAttribute("aria-expanded", "true");
+        const posts = makeNode("div", "archive-year__posts");
+        posts.id = "archive-posts-" + year;
+        toggle.setAttribute("aria-controls", posts.id);
+        const expand = (open) => {
+          posts.hidden = !open;
+          toggle.setAttribute("aria-expanded", String(open));
+        };
+        toggle.addEventListener("click", () => expand(posts.hidden));
+        const link = makeNode("a", "", year);
+        link.href = "#" + h2.id;
+        link.dataset.archiveYearLink = year;
+        link.addEventListener("click", () => expand(true));
+        yearNav.append(link);
+        section.dataset.archiveYear = year;
+        section.setAttribute("aria-labelledby", h2.id);
+        heading.append(h2, toggle);
+        section.append(heading, posts);
+        sections.append(section);
+        groups.set(year, { section, posts, toggle, expand, link, months: new Map() });
       }
+      const group = groups.get(year);
+      if (!group.months.has(month)) {
+        const box = makeNode("div", "archive-month");
+        const contents = makeNode("div", "archive-month-entries");
+        const fold = makeNode("button", "archive-fold");
+        fold.type = "button";
+        fold.setAttribute("aria-expanded", "true");
+        contents.id = "archive-month-" + year + "-" + (month || "unknown");
+        fold.setAttribute("aria-controls", contents.id);
+        fold.addEventListener("click", () => {
+          contents.hidden = !contents.hidden;
+          fold.setAttribute("aria-expanded", String(!contents.hidden));
+        });
+        if (month) box.append(fold);
+        box.append(contents);
+        group.posts.append(box);
+        group.months.set(month, { box, contents, fold, count: 0 });
+      }
+      entry.month = group.months.get(month);
+      entry.month.contents.append(entry.card);
+    }
+    timeline.replaceChildren(sections);
+  }
+
+  function applyFilter(sync = true) {
+    const counts = { "": 0 };
+    let visible = 0;
+    for (const group of groups.values()) {
+      for (const month of group.months.values()) month.count = 0;
+    }
+    for (const entry of entries) {
+      const hit = archiveEntryMatches(entry, input.value, "", topic.value);
+      if (hit) {
+        counts[""]++;
+        counts[entry.collection] = (counts[entry.collection] || 0) + 1;
+      }
+      entry.card.hidden = !hit || Boolean(chosen && entry.collection !== chosen);
+      if (!entry.card.hidden) {
+        visible++;
+        entry.month.count++;
+      }
+    }
+    for (const [year, group] of groups) {
+      let count = 0;
+      for (const [month, part] of group.months) {
+        part.box.hidden = part.count === 0;
+        part.contents.hidden = false;
+        part.fold.setAttribute("aria-expanded", "true");
+        part.fold.textContent = Number(month) + " 月 · " + part.count + " 篇";
+        count += part.count;
+      }
+      group.section.hidden = group.link.hidden = !count;
+      group.expand(true);
+      group.toggle.textContent = count + " 篇";
+      group.toggle.setAttribute("aria-label", year + "，" + count + " 篇");
+    }
+    buttons.forEach(button => {
+      const key = button.dataset.archiveCollection;
+      button.classList.toggle("is-active", key === chosen);
+      button.setAttribute("aria-pressed", String(key === chosen));
+      button.querySelector("small").textContent = counts[key] || 0;
     });
+    const filtered = chosen || topic.value || input.value.trim();
+    timeline.hidden = yearNav.hidden = !visible;
+    get("[data-archive-empty]").hidden = Boolean(visible);
+    get("[data-archive-clear]").hidden = !input.value;
+    get("[data-archive-reset]").hidden = !filtered;
+    get("[data-archive-results]").textContent = filtered
+      ? "显示 " + visible + " / " + entries.length + " 篇" : "共 " + entries.length + " 篇";
+    get(".archive-empty__fulltext").hidden = !input.value.trim();
+    if (sync) syncUrl();
   }
 
-  function applyFilter({ syncUrl = true } = {}) {
-    const query = input.value;
-    let visibleCount = 0;
-
-    cards.forEach((card) => {
-      const matches = archiveEntryMatches(
-        {
-          collection: card.dataset.archiveCollection || "",
-          searchText: card.dataset.archiveSearch || "",
-        },
-        query,
-        selectedCollection,
-      );
-
-      card.hidden = !matches;
-      if (matches) {
-        visibleCount += 1;
-      }
-    });
-
-    yearSections.forEach((section) => {
-      const hasVisibleCard = Array.from(
-        section.querySelectorAll("[data-archive-card]"),
-      ).some((card) => !card.hidden);
-      section.hidden = !hasVisibleCard;
-      const yearLink = archive.querySelector(`[data-archive-year-link="${section.dataset.archiveYear}"]`);
-      if (yearLink) yearLink.hidden = !hasVisibleCard;
-    });
-
-    const hasFilter = Boolean(normalizeArchiveText(query) || selectedCollection);
-    result.textContent = hasFilter
-      ? `显示 ${visibleCount} / ${cards.length} 篇`
-      : `共 ${cards.length} 篇`;
-    timeline.hidden = visibleCount === 0;
-    emptyState.hidden = visibleCount !== 0;
-    const yearNav = archive.querySelector(".archive-years");
-    if (yearNav) yearNav.hidden = visibleCount === 0;
-
-    if (clearButton) {
-      clearButton.hidden = !normalizeArchiveText(query);
-    }
-    if (resetButton) {
-      resetButton.hidden = !hasFilter;
-    }
-
-    updateCollectionControls(query);
-
-    if (syncUrl) {
-      updateUrl();
-    }
-  }
-
-  function resetFilter({ focus = false } = {}) {
-    selectedCollection = "";
-    input.value = "";
+  function reset() {
+    chosen = input.value = topic.value = "";
     applyFilter();
-
-    if (focus) {
-      input.focus();
-    }
+    input.focus();
   }
-
-  collectionButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      const collection = button.dataset.archiveCollection || "";
-      selectedCollection = ARCHIVE_COLLECTIONS.has(collection) ? collection : "";
-      applyFilter();
-    });
-  });
-
+  buttons.forEach(button => button.addEventListener("click", () => {
+    chosen = button.dataset.archiveCollection;
+    applyFilter();
+  }));
+  topic.addEventListener("change", () => applyFilter());
+  sort.addEventListener("change", () => { groupCards(); applyFilter(); });
   input.addEventListener("input", () => applyFilter());
-  input.addEventListener("search", () => applyFilter());
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && input.value) {
-      event.preventDefault();
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape" && input.value) {
+      e.preventDefault();
       input.value = "";
       applyFilter();
     }
   });
-
-  clearButton?.addEventListener("click", () => {
+  get("[data-archive-clear]").addEventListener("click", () => {
     input.value = "";
     applyFilter();
     input.focus();
   });
-  resetButton?.addEventListener("click", () => resetFilter({ focus: true }));
-  emptyResetButton?.addEventListener("click", () => resetFilter({ focus: true }));
-
+  get("[data-archive-reset]").addEventListener("click", reset);
+  get("[data-archive-empty-reset]").addEventListener("click", reset);
   archive.dataset.archiveFilterBound = "true";
-  applyFilter({ syncUrl: false });
+  get("[data-archive-options]").hidden = false;
+  groupCards();
+  applyFilter(false);
 }
 
 if (typeof document !== "undefined") {

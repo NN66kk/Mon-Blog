@@ -1,5 +1,20 @@
 {% extends "main.html" %}
 
+{% block extrahead %}
+  {{ super() }}
+  {# Reserve q for Material before its search initializes on a direct visit. #}
+  <script>
+    (() => {
+      const url = new URL(location.href);
+      if (url.searchParams.has("q")) {
+        if (!url.searchParams.has("filter")) url.searchParams.set("filter", url.searchParams.get("q"));
+        url.searchParams.delete("q");
+        history.replaceState(history.state, "", url);
+      }
+    })();
+  </script>
+{% endblock %}
+
 {% block content %}
   <div class="garden-archive" data-archive-root data-page-layout="archive">
     <header class="archive-hero">
@@ -42,6 +57,20 @@
       </div>
     </section>
 
+    <div class="archive-options" data-archive-options hidden>
+      <select aria-label="按主题精确筛选" data-archive-topic>
+        <option value="">全部主题</option>
+        {% for topic in blog.topics %}<option value="{{ topic.name|e }}">{{ topic.name|e }} · {{ topic.posts|length }}</option>{% endfor %}
+      </select>
+      <select aria-label="文章排序" data-archive-sort>
+        <option value="published">按首发时间</option>
+        <option value="updated">按修订时间</option>
+      </select>
+      <div role="group" aria-label="列表密度" class="archive-density">
+        <button type="button" data-density="normal" aria-pressed="true">舒适</button>
+        <button type="button" data-density="compact" aria-pressed="false">紧凑</button>
+      </div>
+    </div>
     <nav class="archive-years" aria-label="跳至年份"><span>按年翻阅</span>{% set jumps = namespace(current='') %}{% for post in blog.posts %}{% set year = post.blog_publish_label[:4] if post.blog_publish_label[:4].isdigit() else '未定' %}{% if year != jumps.current %}<a href="#archive-year-{{ year|e }}" data-archive-year-link="{{ year|e }}">{{ year }}</a>{% set jumps.current = year %}{% endif %}{% endfor %}</nav>
 
     <div class="archive-timeline" data-archive-timeline>
@@ -60,6 +89,10 @@
         <article
           class="archive-card"
           data-archive-card
+          data-topics="{{ post.blog_topic_tags|tojson|forceescape }}"
+          data-published="{{ post.blog_publish_label[:10]|e }}"
+          data-updated="{{ post.blog_updated_label[:10]|e }}"
+          data-revision="{{ post.blog_updated_key|e }}"
           data-archive-collection="{{ post.blog_collection_key|e }}"
           data-archive-search="{{ search_text|striptags|trim|e }}"
         >

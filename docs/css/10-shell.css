@@ -390,6 +390,22 @@ body.site-menu-open {
   line-height: 1.6;
 }
 
+.garden-search-scope { display: flex; gap: 1.1rem; }
+.garden-search-scope button {
+  min-height: 44px; padding: 0; border: 0; cursor: pointer;
+  font: 500 14px/1.5 var(--garden-sans); color: var(--garden-muted);
+}
+.garden-search-scope button[aria-pressed=true] {
+  color: var(--garden-moss-deep); text-decoration: underline;
+  text-decoration-color: var(--garden-copper); text-underline-offset: 7px;
+}
+[data-title-results] { padding: .4rem 1.5rem 1rem; }
+.garden-title-count { font: 13px/1.5 var(--garden-sans); padding: .3rem 0 .8rem; color: var(--garden-muted); }
+.garden-title-list a { overflow-wrap: anywhere; }
+@media screen and (max-width: 47.99em) {
+  [data-title-results] { padding-inline: .9rem; }
+}
+
 .garden-search__close {
   display: grid;
   width: 44px;

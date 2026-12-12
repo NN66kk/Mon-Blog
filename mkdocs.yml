@@ -74,6 +74,7 @@ hooks:
   - hooks/post_metadata.py
   - hooks/dataview_static.py
   - hooks/mermaid_assets.py
+  - hooks/page_assets.py
 
 extra_javascript:
   - javascripts/mathjax.js
@@ -81,9 +82,10 @@ extra_javascript:
   - javascripts/article-toc.js
   - javascripts/archive-filter.js
   - javascripts/site-ui.js
-  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
   - path: javascripts/mermaid.js
     type: module
+  - javascripts/garden.js
+  - javascripts/reading.js
 
 extra_css:
   - css/00-tokens.css
@@ -94,3 +96,5 @@ extra_css:
   - css/50-archive.css
   - css/60-collection.css
   - css/70-discovery.css
+  - css/80-garden.css
+  - css/90-reading.css

@@ -1,0 +1,291 @@
+# Paths are relative to docs/. Only listed articles can enter guides.
+# Supplements never replace an explicit title, description or excerpt.
+guides:
+  - id: guide-obsidian
+    name: 把 Obsidian 变成日常工具
+    description: 先让日记按星期切换模板，再试试快捷录入、记账和复习。
+    posts:
+      - "D-Orginals/260508204650.md"
+      - "D-Orginals/20260309215342.md"
+      - "D-Orginals/260604193923.md"
+      - "D-Orginals/260317095640.md"
+      - "D-Orginals/Obsidian 加 Anki 实现知识从整体到碎片化的自由穿梭.md"
+  - id: guide-coding
+    name: 和 AI 一起写代码
+    description: 从 Skill 和 Agent 的分工读起，看看项目规范如何约束改动，再读两次工具排障。
+    posts:
+      - "D-Orginals/260610193423.md"
+      - "D-Orginals/260615205353.md"
+      - "D-Orginals/260411231236.md"
+      - "D-Orginals/260801090921.md"
+      - "D-Orginals/260805095251.md"
+  - id: guide-git
+    name: 用 Git 同步笔记
+    description: 先认识暂存区和忽略规则，再把笔记同步到手机，最后看看一次同步失误留下的教训。
+    posts:
+      - "B-Notes/Git学习笔记一_2025061919323.md"
+      - "D-Orginals/20260308160440.md"
+      - "D-Orginals/20260308161738.md"
+      - "D-Orginals/20260310154048.md"
+      - "D-Orginals/260410112442.md"
+  - id: guide-trails
+    name: 北京周边的山路
+    description: 从秋天的老掌沟走到冬天的桦皮岭，再读西南灵和三峰大环线的体力考验。
+    posts:
+      - "A-Life/260928233305.md"
+      - "D-Orginals/【桦皮岭实测】绝美雾凇+刺激屁降_20251214200735.md"
+      - "A-Life/260922221928.md"
+      - "D-Orginals/三峰大环线挑战成功_20260105131044.md"
+
+aliases:
+  人工智能: AI
+  syncthiing: Syncthing
+  github: GitHub
+  obsidian: Obsidian
+
+supplements:
+  "D-Orginals/261023204646.md":
+    tags: ["笔记工具", "打印"]
+    description: Baiban 如何给 Excalidraw 的无限画布加上纸张？从分页、版面和阅读顺序说起，看看白板如何变成讲义。
+  "B-Notes/261005134337.md":
+    tags: ["Android", "故障排查"]
+    description: 手机收到了任务通知，手环为何没有震动？沿着通知发送、系统监听和转发三个环节，记录逐步定位问题的过程。
+  "A-Life/260928233305.md":
+    tags: ["北京及周边"]
+    description: 彩色的山坡、陡峭的上坡路和途中突遇的雨，记一次北京周边的秋日徒步。
+  "B-Notes/260924165703.md":
+    tags: ["macOS", "故障排查", "Codex"]
+  "A-Life/260922221928.md":
+    tags: ["北京及周边"]
+    description: 和朋友走完西南灵的十八公里山路，记下沿途风景、爬升和身体在长距离行走时给出的提醒。
+  "D-Orginals/260814185045.md":
+    tags: ["QuickAdd", "自动化"]
+  "D-Orginals/260805095251.md":
+    tags: ["AI 编程", "Codex", "故障排查"]
+  "D-Orginals/260805092845.md":
+    tags: ["Windows", "实用工具"]
+  "D-Orginals/260802232926.md":
+    tags: ["macOS", "实用工具"]
+  "D-Orginals/260801090921.md":
+    tags: ["AI 编程", "Claude Code", "故障排查"]
+  "D-Orginals/260719222321.md":
+    tags: ["AI 编程", "Codex", "macOS"]
+  "D-Orginals/260615205353.md":
+    tags: ["AI 编程"]
+  "D-Orginals/260610193423.md":
+    tags: ["AI 编程"]
+  "D-Orginals/260604193923.md":
+    tags: ["QuickAdd", "自动化"]
+  "D-Orginals/260508204650.md":
+    tags: ["自动化"]
+  "D-Orginals/260411231236.md":
+    tags: ["AI 编程", "Claude Code"]
+  "D-Orginals/260411230448.md":
+    tags: ["命令行"]
+  "D-Orginals/260410113132.md":
+    tags: ["AI", "语音转写"]
+  "D-Orginals/260410112442.md":
+    tags: ["Git", "同步", "故障排查"]
+  "B-Notes/260408092240.md":
+    tags: ["AI"]
+  "B-Notes/260326204122.md":
+    tags: ["英语"]
+  "D-Orginals/260323165828.md":
+    tags: ["Git", "同步", "macOS"]
+  "B-Notes/260320184526.md":
+    tags: ["健身", "运动"]
+  "D-Orginals/260318194608.md":
+    tags: ["Obsidian", "自动化"]
+  "D-Orginals/260317095640.md":
+    tags: ["Obsidian", "自动化", "QuickAdd"]
+  "D-Orginals/260315095504.md":
+    tags: ["Windows", "故障排查"]
+  "D-Orginals/260314075620.md":
+    tags: ["北京及周边"]
+  "B-Notes/20260308114756.md":
+    tags: ["个人思考"]
+  "D-Orginals/20260309215342.md":
+    tags: ["QuickAdd", "自动化"]
+  "D-Orginals/20260310154048.md":
+    tags: ["同步", "Android"]
+  "B-Notes/260311211821.md":
+    tags: ["AI 编程", "Claude Code", "信息检索"]
+  "D-Orginals/260311163709.md":
+    tags: ["Git", "自动化"]
+  "D-Orginals/20260308161738.md":
+    tags: ["Git"]
+    description: 用文件、目录和路径匹配的具体例子，看看 .gitignore 规则怎样生效。
+  "D-Orginals/20260308160440.md":
+    tags: ["Git"]
+    description: 从通配符到例外规则，梳理 .gitignore 怎样匹配路径，以及为什么已经跟踪的文件仍会出现在提交中。
+  "D-Orginals/用 Termux 在手机上管理 Git 和 GitHub_20260307232547.md":
+    tags: ["Git", "Android", "命令行"]
+    description: 在 Android 上安装 Termux，配置文件访问权限，再从手机克隆仓库、编辑文件和提交改动。
+  "D-Orginals/conda 与 Anaconda 你需要知道的一切_20260304151922.md":
+    tags: ["Python"]
+    description: 把包管理工具、Python 发行版与环境管理分开理解，比较 conda、Anaconda 和 Miniconda 的不同用途。
+  "D-Orginals/Python 虚拟环境到底是什么？venv、conda、uv 三种方案全面讲清楚_20260304145227.md":
+    tags: ["Python"]
+    description: 怎样让两个项目使用不同的依赖版本？从环境隔离的原理开始，比较 venv、conda 和 uv 的使用场景。
+  "D-Orginals/珍珠湖游记_20260128232137.md":
+    tags: ["北京及周边"]
+    description: 课本里的珍珠湖，实地看起来是什么样子？这篇短途游记收集了交通、沿路风景和适合停下来拍照的位置。
+  "D-Orginals/颐和园滑冰初体验_20260123232021.md":
+    tags: ["北京及周边"]
+    description: 第一次在颐和园滑冰，记下冰场的收费方式、能玩的项目和体验。
+  "D-Orginals/三峰大环线挑战成功_20260105131044.md":
+    tags: ["北京及周边"]
+    description: 用三峰大环线迎接新年。记录一次长距离徒步带来的体力考验，也给打算走这条线的人留几条建议。
+  "D-Orginals/【桦皮岭实测】绝美雾凇+刺激屁降_20251214200735.md":
+    tags: ["徒步", "北京及周边"]
+    description: 冬天去桦皮岭看雾凇，沿路记下行程、穿搭和雪地滑行的体验。
+  "B-Notes/等高线地形图_20251130101423.md":
+    tags: ["徒步"]
+    description: 如何读懂等高线地形图？从等高线的疏密和走向辨认地形与坡度。
+  "D-Orginals/集体沉默的时代：没人牵头，事情就注定烂尾吗？_20251025224028.md":
+    tags: ["个人思考"]
+  "B-Notes/密集检索：让搜索更懂你的技术_20251016192836.md":
+    tags: ["AI", "信息检索"]
+    description: 从语义向量的生成、相似度匹配到混合检索，解释密集检索怎样找到措辞不同却意思相近的内容。
+  "B-Notes/AppleScript 自动化陷阱：如何解决中英文输入法导致的符号错误_20250907233250.md":
+    tags: ["macOS", "自动化", "故障排查"]
+    description: 脚本输入同一个标点，切换输入法后却变了样。记录 AppleScript 文本自动化里的符号问题及处理办法。
+  "B-Notes/Transformer Encoder 通俗化解读_2025090318229.md":
+    tags: ["AI"]
+  "B-Notes/Git学习笔记一_2025061919323.md":
+    tags: ["Git", "命令行"]
+    description: 从初始化仓库和暂存文件出发，了解 Git 怎样把内容保存为对象，以及这些对象之间的关系。
+  "D-Orginals/说话越来越“官方”，我们正在被社会驯化_20250605154744.md":
+    tags: ["个人思考"]
+  "B-Notes/使用 DbContext_20250602081931.md":
+    tags: ["EF Core"]
+    description: 延续前两篇的模型和数据库配置，在控制台项目中使用 DbContext 创建数据库。
+  "B-Notes/关于在 Anaconda 环境中安装包自动创建内核问题的解决方案_20250526202516.md":
+    tags: ["Python", "故障排查"]
+    description: 分清 conda 环境和 Jupyter 内核，排查安装依赖后额外出现内核的原因。
+  "B-Notes/LINQ 查询语法与方法语法_20250522153850.md":
+    tags: ["C#"]
+    description: 通过同一组数据的两种查询写法，比较 LINQ 查询表达式和链式方法调用。
+  "B-Notes/查询语法拉姆达表达式详解_20250522152436.md":
+    tags: ["C#"]
+    description: 从参数、箭头和表达式主体入手，认识 C# 的 Lambda 表达式以及它在集合查询中的用法。
+  "B-Notes/哑铃侧平举_2025052212347.md":
+    tags: ["健身", "运动"]
+  "B-Notes/核心总结_20250414085633.md":
+    tags: ["EF Core"]
+    description: 梳理 DbSet 属性在查询、保存实体时的作用。
+    title: EF Core 笔记 · DbSet 如何管理实体
+  "B-Notes/创建 DbContext_20250414085220.md":
+    tags: ["EF Core"]
+    description: 在 Entity Framework Core 中定义 DbContext，配置数据库连接并声明实体集合。
+  "B-Notes/核心总结_20250414082121.md":
+    tags: ["EF Core"]
+    description: 在上下文中注册实体类，让 Entity Framework 追踪实体的状态变化。
+    title: EF Core 笔记 · 从领域类到实体
+  "B-Notes/创建实体_20250414081656.md":
+    tags: ["EF Core"]
+    description: 通过示例项目中的领域类，理解 Entity Framework Core 如何识别和使用实体。
+  "B-Notes/翻译学习 Entity Framework Tutorial_2025041408136.md":
+    tags: ["EF Core"]
+    description: 按创建实体、配置上下文、使用 DbContext 的顺序，阅读 Entity Framework 教程的译注与练习。
+  "D-Orginals/GitHub Actions 连环报错修复实录：从 Actions 缓存失效到权限升级的完整排查_2025031613525.md":
+    tags: ["GitHub", "故障排查"]
+  "D-Orginals/用于人工智能学习的 Anaconda 环境搭建_20250302093618.md":
+    tags: ["Python"]
+    description: 从安装 Anaconda 到配置环境变量、创建环境和安装依赖，记录一次机器学习环境搭建。
+  "B-Notes/GPT-4.5 深度评测：更懂人心，但非全能战士_20250228125042.md":
+    tags: ["AI", "GPT"]
+  "D-Orginals/八达岭游玩攻略_202502232314.md":
+    tags: ["北京及周边"]
+  "B-Notes/利用 AI 自动化操作电脑开源项目已支持 Deepseek_2025022013309.md":
+    tags: ["AI", "自动化", "DeepSeek"]
+  "B-Notes/当 AI 走进街头巷尾_202502151709.md":
+    tags: ["AI"]
+  "B-Notes/全身肌肉训练笔记_2024102918596.md":
+    tags: ["健身", "运动"]
+  "D-Orginals/Zotero 文献下载_20241021191937.md":
+    tags: ["Zotero", "阅读"]
+    description: 整理 Zotero 导入文献的几种方式，记录怎样把找到的论文收进文献库。
+  "D-Orginals/zotero_同步插件及其配置文件_2024101322142.md":
+    tags: ["Zotero", "同步"]
+    description: 在多台电脑上使用 Zotero 时，怎样让插件和配置文件也能一起同步？
+  "D-Orginals/zotero 系列教程_2024101122465.md":
+    tags: ["Zotero", "阅读"]
+    description: Zotero 使用笔记的入口，按基础操作、插件和配套效率工具整理。
+  "D-Orginals/颐和园_20240916224256.md":
+    tags: ["北京及周边"]
+    description: 沿着颐和园的山路和湖岸走了将近四个小时，记录园内景点和一路的见闻。
+  "D-Orginals/圆明园_20240916074947.md":
+    tags: ["北京及周边"]
+    description: 走进课本里见过的西洋楼遗址，在圆明园看黑天鹅、荷花和全景沙盘。
+  "B-Notes/关于 RSS 阅读_20240611163019.md":
+    tags: ["阅读", "RSS"]
+  "B-Notes/python 中的身份运算符_20240515091341.md":
+    tags: ["Python"]
+  "B-Notes/利用 AI 练习英语口语_2024051416167.md":
+    tags: ["英语", "AI"]
+    description: 用手机上的语音对话练习英语口语，记录一次与 AI 对话的体验。
+  "A-Life/科学健身十册_20240211092411.md":
+    tags: ["健身", "运动"]
+  "D-Orginals/github push 问题汇总-2024-01-08.md":
+    tags: ["Git", "故障排查"]
+  "B-Notes/求导与求微分的概念辨析.md":
+    tags: ["数学", "微积分"]
+    description: 用平方函数做例子，分清导数与微分各自表示的量和写法。
+  "B-Notes/幂级数与幂级数的和函数的区别与联系.md":
+    tags: ["数学", "微积分"]
+    description: 区分幂级数的表达式与它在收敛范围内确定的和函数。
+  "B-Notes/相互独立与两两独立.md":
+    tags: ["数学"]
+    description: 用概率事件辨析两两独立与相互独立，解释两组条件要求的差别。
+  "B-Notes/003英语/engage词义辨析.md":
+    tags: ["英语"]
+    description: 对照不同语境下的用法，辨析 engage 的常见含义。
+  "D-Orginals/Obsidian 加 Anki 实现知识从整体到碎片化的自由穿梭.md":
+    tags: ["笔记工具"]
+    description: 把 Anki 的复习卡片和 Obsidian 中的完整知识结构联系起来，方便在复习时回看笔记。
+  "D-Orginals/给 Obsidian 中的 CSS 片段绑定快捷键.md":
+    tags: ["笔记工具"]
+    description: 为挖空练习用的 CSS 片段绑定快捷键，在遮挡答案与显示高亮之间切换。
+  "B-Notes/261022120840.md":
+    tags: ["网站运维"]
+  "D-Orginals/手动双面打印_20240606145947.md":
+    tags: ["打印"]
+  "B-Notes/打印方式_20240605110444.md":
+    tags: ["打印"]
+  "B-Notes/260715215301.md":
+    tags: ["音乐"]
+  "C-Highlights/20251119222654.md":
+    tags: ["音乐"]
+  "B-Notes/插叙人生歌词赏析_2024112318387.md":
+    tags: ["音乐"]
+  "B-Notes/260323143157.md":
+    tags: ["王者荣耀"]
+  "B-Notes/全网最详尽英雄“影”终极攻略：从入门到精通，一篇就够_20250810100730.md":
+    tags: ["王者荣耀"]
+  "A-Life/现阶段我们应该培养自己什么样的能力_20260306234735.md":
+    tags: ["个人思考"]
+  "B-Notes/研究生心理观察_20260112224858.md":
+    tags: ["研究生生活"]
+  "D-Orginals/二零二五年度总结_20260105130940.md":
+    tags: ["个人思考"]
+  "D-Orginals/停更笔记_20260105131723.md":
+    tags: ["笔记索引"]
+    description: 集中整理暂时停更的技术、运动、英语和游戏笔记，方便回到各篇原文。
+  "D-Orginals/开源笔记目录_20260105130736.md":
+    tags: ["笔记索引"]
+    description: 从这里进入人工智能学习笔记与日常菜谱两组资料。
+  "D-Orginals/二零二五年博客内容汇总_20260105125725.md":
+    tags: ["笔记索引", "博客"]
+    description: 按月份整理 2025 年的文章，方便回看这一年的学习笔记、行程和随想。
+  "D-Orginals/二零二四年博客内容汇总_20250102114010.md":
+    tags: ["笔记索引", "博客"]
+    description: 按月份回顾 2024 年的博客文章，包含技术实践、日常记录和阅读笔记。
+  "C-Highlights/数值分析_20240911133421.md":
+    tags: ["数学"]
+  "C-Highlights/005宝藏网站/Snapdrop.md":
+    tags: ["文件互传"]
+    description: 记录如何用浏览器在同一局域网的手机和电脑之间传文件。
+  "B-Notes/LocalSend_20250407082622.md":
+    tags: ["文件互传"]
+    description: 介绍 LocalSend 的局域网文件互传功能，以及它支持的手机和电脑系统。

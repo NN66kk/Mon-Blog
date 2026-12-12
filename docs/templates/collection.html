@@ -27,7 +27,7 @@
     {% if view.tags %}
       <nav class="collection-topics" aria-label="常见主题">
         <span>常见主题</span>
-        {% for tag in view.tags %}<a href="{{ ('archive/?collection=' ~ page.blog_collection_key ~ '&q=' ~ tag)|url }}">{{ tag }}</a>{% endfor %}
+        {% for tag in view.tags %}<a href="{{ ('archive/?collection=' ~ page.blog_collection_key ~ '&topic=' ~ (tag|urlencode))|url|e }}">{{ tag|e }}</a>{% endfor %}
       </nav>
     {% endif %}
 
@@ -46,7 +46,7 @@
             <article class="collection-post{% if loop.first %} collection-post--lead{% endif %}">
               <a href="{{ post.url|url }}">
                 <div class="collection-post__meta">
-                  <time{% if post.blog_publish_iso %} datetime="{{ post.blog_publish_iso|e }}"{% endif %}>{{ post.blog_publish_label[:10]|default("持续更新", true)|e }}</time>
+                  <time{% if post.blog_publish_iso %} datetime="{{ post.blog_publish_iso|e }}"{% endif %}>{{ post.blog_publish_label[:10]|default("日期未记", true)|e }}</time>
                   {% if post.blog_topic_tags %}<span>{{ post.blog_topic_tags[0] }}</span>{% endif %}
                 </div>
                 <div class="collection-post__copy">

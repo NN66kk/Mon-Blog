@@ -143,6 +143,7 @@ const PAGE_LAYOUT_CLASSES = [
   "layout-redirect",
   "layout-page",
   "layout-topics",
+  "layout-projects",
 ];
 
 function syncPageLayout(root = document) {
@@ -164,6 +165,7 @@ function syncPageLayout(root = document) {
       || (target === "archive" && ["archive", "article"].includes(layout))
       || (target === "about" && layout === "about")
       || (target === "topics" && layout === "topics")
+      || (target === "projects" && layout === "projects")
       || (targetCollection && layout === "collection" && targetCollection === collection)
     );
 
@@ -279,6 +281,26 @@ function indexSearchMetadata(entries, baseUrl) {
     .map((entry) => [searchMetadataKey(entry.url, baseUrl), entry]));
 }
 
+function searchRank(entry, query, titleOnly = false) {
+  const normalize = text => String(text || "").normalize("NFKC").toLowerCase()
+    .replace(/[\u200b\u200c\u200d]/g, "").replace(/\s+/g, " ").trim();
+  const phrase = normalize(query);
+  if (!phrase || !entry) return 0;
+  const title = normalize(entry.title);
+  if (title === phrase) return 600;
+  const words = phrase.split(" ");
+  const topics = normalize([...(entry.topics || []), entry.series].join(" "));
+  const match = (text, word) => word === "ai"
+    ? /(^|[^a-z])ai(?![a-z])/.test(text) : text.includes(word);
+  const inTitle = words.filter(word => match(title, word)).length;
+  if (inTitle === words.length) return title.includes(phrase) ? 550 : 500;
+  if (words.every(word => match(topics, word) || match(title, word))) return 400 + inTitle;
+  if (titleOnly) return 0;
+  const combined = title + " " + topics + " " + normalize(entry.description);
+  if (words.every(word => match(combined, word))) return 300 + inTitle;
+  return inTitle * 10;
+}
+
 function initializeSearchButton(root = document) {
   const button = root.querySelector("[data-site-search-button]");
   const toggle = root.querySelector("#__search");
@@ -295,8 +317,11 @@ function initializeSearchButton(root = document) {
   const events = { signal: controller.signal };
   const idle = dialog.querySelector("[data-search-idle]");
   const empty = dialog.querySelector("[data-search-empty]");
-  const meta = dialog.querySelector(".md-search-result__meta");
-  const list = dialog.querySelector(".md-search-result__list");
+  const full = dialog.querySelector("[data-md-component='search-result']");
+  const meta = full.querySelector(".md-search-result__meta");
+  const list = full.querySelector(".md-search-result__list");
+  const direct = dialog.querySelector("[data-title-results]");
+  const scopes = dialog.querySelectorAll("[data-search-scope]");
   const scrollwrap = dialog.querySelector(".md-search__scrollwrap");
   // The header survives instant navigation. Resolve its relative data URLs
   // while they still belong to the page that rendered the header.
@@ -312,15 +337,56 @@ function initializeSearchButton(root = document) {
   let resultValue = null;
   let emptyTimer = null;
   let searchMetadata = null;
+  let titles = false;
+  let unavailable = false;
+
+  function showTitles() {
+    direct.hidden = !titles || !query.value.trim();
+    full.hidden = titles;
+    if (titles && empty) empty.hidden = true;
+    if (direct.hidden) return;
+    const matches = [...(searchMetadata?.values() || [])].map(entry =>
+      ({ entry, rank: searchRank(entry, query.value, true) }))
+      .filter(item => item.rank > 0).sort((a,b) => b.rank - a.rank);
+    direct.firstElementChild.textContent = unavailable ? "文章目录暂时无法加载，请切换至全文搜索" :
+      !searchMetadata ? "正在加载文章目录…" : matches.length ? matches.length + " 篇文章" :
+      "没有匹配的标题或主题，可切换至全文搜索";
+    const links = matches.map(({entry}) => {
+      const link = document.createElement("a");
+      link.className = "garden-search__recent-link";
+      link.href = new URL(entry.url, metadataBaseUrl).href;
+      const copy = document.createElement("span");
+      const heading = document.createElement("strong");
+      heading.textContent = entry.title;
+      const details = document.createElement("small");
+      details.textContent = [entry.collection, entry.date, ...(entry.topics || []).slice(0,2)]
+        .filter(Boolean).join(" · ");
+      copy.append(details, heading);
+      link.append(copy);
+      return link;
+    });
+    direct.lastElementChild.replaceChildren(...links);
+  }
+
+  function selectScope(value) {
+    titles = value === "titles";
+    scopes.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.searchScope === value)));
+    if (scrollwrap) scrollwrap.scrollTop = 0;
+    showTitles();
+    query.focus({ preventScroll: true });
+  }
+  scopes.forEach(btn => btn.addEventListener("click", () => selectScope(btn.dataset.searchScope), events));
 
   function decorateSearchResults() {
     if (!searchMetadata || !list?.isConnected) return;
+    const ranked = [];
     list.querySelectorAll(".md-search-result__item").forEach((item) => {
       const link = item.querySelector(".md-search-result__link");
       const article = link?.querySelector(".md-search-result__article");
-      if (!article || article.querySelector(".garden-search-result-meta")) return;
+      if (!article) return;
       const entry = searchMetadata.get(searchMetadataKey(link.href, window.location.href));
-      if (!entry) return;
+      ranked.push({item, rank: searchRank(entry || {title: article.querySelector("h1")?.textContent}, query.value)});
+      if (!entry || article.querySelector(".garden-search-result-meta")) return;
       const metadata = document.createElement("div");
       metadata.className = "garden-search-result-meta";
       const collection = document.createElement("span");
@@ -339,6 +405,12 @@ function initializeSearchButton(root = document) {
         article.append(excerpt);
       }
     });
+    // Material appends more hits on scroll. Preserve the native score for ties
+    // and don't move the list while a reader is already browsing later hits.
+    if (scrollwrap.scrollTop > 0 || list.contains(document.activeElement)) return;
+    ranked.sort((a,b) => b.rank - a.rank).forEach(({item}, index) => {
+      if (item !== list.children[index]) list.insertBefore(item, list.children[index]);
+    });
   }
 
   function loadSearchMetadata() {
@@ -353,6 +425,8 @@ function initializeSearchButton(root = document) {
     }
     searchMetadataCache.get(metadataUrl).then((metadata) => {
       searchMetadata = metadata;
+      unavailable = !metadata;
+      showTitles();
       decorateSearchResults();
     });
   }
@@ -377,6 +451,7 @@ function initializeSearchButton(root = document) {
 
     active = nextActive;
     if (active) {
+      loadSearchMetadata();
       if (!dialog.contains(document.activeElement)) {
         returnFocus = document.activeElement instanceof HTMLElement
           && document.activeElement !== document.body ? document.activeElement : button;
@@ -416,7 +491,6 @@ function initializeSearchButton(root = document) {
     // Keep this synchronous with the gesture so iOS can open its keyboard.
     query.focus({ preventScroll: true });
     query.select();
-    loadSearchMetadata();
   }
 
   function syncQueryState() {
@@ -426,6 +500,7 @@ function initializeSearchButton(root = document) {
       window.clearTimeout(emptyTimer);
       if (empty) empty.hidden = true;
       if (scrollwrap) scrollwrap.scrollTop = 0;
+      showTitles();
     }
     dialog.dataset.searchState = query.value.length ? "query" : "idle";
     if (idle) idle.hidden = Boolean(query.value.length);
@@ -445,7 +520,7 @@ function initializeSearchButton(root = document) {
     // Wait for an actual engine update; an empty list alone can mean "loading".
     if (!empty || !query.value.length || !dialog.dataset.searchNoResults) return;
     emptyTimer = window.setTimeout(() => {
-      empty.hidden = !(resultValue === query.value
+      empty.hidden = !(!titles && resultValue === query.value
         && query.value.length
         && meta?.textContent.trim() === dialog.dataset.searchNoResults.trim()
         && !list?.children.length);
@@ -463,6 +538,7 @@ function initializeSearchButton(root = document) {
       ? document.querySelector(trigger.dataset.searchQuerySource) : null;
     if (source) query.value = source.value || "";
     openSearch(event);
+    selectScope("all");
     returnFocus = trigger;
     notifyQueryChange();
   }, events);
@@ -518,6 +594,29 @@ function initializeSearchButton(root = document) {
       return;
     }
     if (!toggle.checked) return;
+    if (query.value.trim() && (event.target === query || direct.contains(event.target))) {
+      if (event.key === "Enter" && event.target === query) {
+        const first = titles ? direct.querySelector("a") : list.querySelector(".md-search-result__link");
+        if (first && (titles || searchRank(searchMetadata?.get(searchMetadataKey(first.href, location.href)), query.value) >= 400)) {
+          event.preventDefault();
+          event.stopPropagation();
+          first.click();
+          return;
+        }
+      }
+      if (titles && ["ArrowUp", "ArrowDown", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const links = [query, ...direct.querySelectorAll("a")];
+        if (event.key === "Enter") {
+          if (event.target !== query) event.target.click();
+        } else {
+          const delta = event.key === "ArrowDown" ? 1 : -1;
+          links[(links.indexOf(event.target) + delta + links.length) % links.length].focus();
+        }
+        return;
+      }
+    }
 
     // Material's window keydown handler closes on Tab. Handle modal keys first,
     // while allowing its ArrowUp/ArrowDown and result Enter navigation through.
@@ -567,7 +666,7 @@ function initializeSearchButton(root = document) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { searchMetadataKey, indexSearchMetadata };
+  module.exports = { searchMetadataKey, indexSearchMetadata, searchRank };
 }
 
 function updateSiteUi(root = document) {

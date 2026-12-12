@@ -109,6 +109,15 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
     } catch {
       return { ok: false, reason: 'metadata' };
     }
+    await cacheMetadata(owner, item, metadata);
+    return { ok: true, metadata };
+  }
+
+  async function cacheMetadata(
+    owner: string,
+    item: ArticleReference,
+    metadata: ArticleMetadata,
+  ) {
     await db
       .prepare(
         'INSERT INTO article_cache (id,owner,path,sha,title,tags,description,published_at,updated_at,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,path) DO UPDATE SET sha=excluded.sha,title=excluded.title,tags=excluded.tags,description=excluded.description,published_at=excluded.published_at,updated_at=excluded.updated_at,synced_at=excluded.synced_at',
@@ -126,7 +135,17 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
         new Date().toISOString(),
       )
       .run();
-    return { ok: true, metadata };
+  }
+
+  // Do not turn a successful commit into a failed publication if cache
+  // storage is unavailable. list() checks the blob SHA and refresh() retries.
+  async function committed(owner: string, path: string, sha: string, markdown: string) {
+    try {
+      await cacheMetadata(owner, { path, sha }, metadataForArticle(path, markdown));
+    } catch {
+      return false;
+    }
+    return true;
   }
 
   async function details(owner: string, articles: ArticleReference[]) {
@@ -200,5 +219,5 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
     return { indexed, remaining, complete: remaining === 0, errors };
   }
 
-  return { list, details, refresh };
+  return { list, details, refresh, committed };
 }

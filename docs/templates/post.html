@@ -7,7 +7,7 @@
   {% set section_index = collection.mark if collection else "记" %}
   {% set section_label = collection.label if collection else "数字花园" %}
 
-  <div class="post-page" data-page-layout="article">
+  <div class="post-page" data-page-layout="article"{% if page.blog_is_listed %} data-reading-article{% endif %}>
   <div class="reading-progress" data-reading-progress aria-hidden="true"></div>
 
   <header class="post-header" id="article-top">
@@ -24,7 +24,7 @@
           {{ page.blog_publish_label[:10]|e }}
         </time>
       {% else %}
-        <span class="post-header-date">持续更新</span>
+        <span class="post-header-date">首发时间未记</span>
       {% endif %}
     </div>
     <h1 class="post-header-title"{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>{{ page.title|striptags|e }}</h1>
@@ -46,6 +46,7 @@
         data-share-link-error-text="复制失败"
         aria-live="polite"
       ><span data-share-link-label>复制链接</span></button>
+      <button class="reader-open" data-reader-open type="button" aria-haspopup="dialog" aria-controls="reader-options" hidden>阅读设置</button>
     </div>
     {% if page.blog_topic_links %}
       <div class="post-header-tags" aria-label="文章标签">
@@ -56,20 +57,23 @@
       <p class="post-header-updated">最后修订于 <time datetime="{{ page.blog_updated_iso|e }}">{{ page.blog_updated_label[:10]|e }}</time></p>
     {% endif %}
   </header>
+  {% include "partials/reading.html" %}
 
   {% if page.blog_series %}
     <aside class="post-series" aria-labelledby="post-series-title">
-      <div class="post-series__heading">
-        <div><span class="garden-kicker">SERIES · 第 {{ page.blog_series_position }} / {{ page.blog_series.posts|length }} 篇</span><h2 id="post-series-title"><a href="{{ ('topics/#' ~ page.blog_series.id)|url|e }}">{{ page.blog_series.name|e }}</a></h2></div>
-        <details>
-          <summary>系列目录</summary>
-          <ol>{% for member in page.blog_series.posts %}<li>{% if member == page %}<span aria-current="page">{{ member.title|striptags|e }}</span>{% else %}<a href="{{ member.url|url|e }}">{{ member.title|striptags|e }}</a>{% endif %}</li>{% endfor %}</ol>
-        </details>
-      </div>
-      <nav class="post-series__neighbors" aria-label="系列前后篇">
-        {% if page.blog_series_previous %}<a rel="prev" href="{{ page.blog_series_previous.url|url|e }}"><small>← 系列上一篇</small><strong>{{ page.blog_series_previous.title|striptags|e }}</strong></a>{% endif %}
-        {% if page.blog_series_next %}<a rel="next" href="{{ page.blog_series_next.url|url|e }}"><small>系列下一篇 →</small><strong>{{ page.blog_series_next.title|striptags|e }}</strong></a>{% endif %}
-      </nav>
+      <details>
+        <summary>
+          <span id="post-series-title">{{ page.blog_series.name|e }}</span>
+          <small>{{ page.blog_series_position }} / {{ page.blog_series.posts|length }}</small>
+          <span>系列目录 <i aria-hidden="true">⌄</i></span>
+        </summary>
+        <a href="{{ ('topics/#' ~ page.blog_series.id)|url|e }}">查看系列索引 ↗</a>
+        <ol>{% for member in page.blog_series.posts %}<li>{% if member == page %}<span aria-current="page">{{ member.title|striptags|e }}</span>{% else %}<a href="{{ member.url|url|e }}">{{ member.title|striptags|e }}</a>{% endif %}</li>{% endfor %}</ol>
+        <nav class="post-series__neighbors" aria-label="系列前后篇">
+          {% if page.blog_series_previous %}<a rel="prev" href="{{ page.blog_series_previous.url|url|e }}"><small>← 系列上一篇</small><strong>{{ page.blog_series_previous.title|striptags|e }}</strong></a>{% endif %}
+          {% if page.blog_series_next %}<a rel="next" href="{{ page.blog_series_next.url|url|e }}"><small>系列下一篇 →</small><strong>{{ page.blog_series_next.title|striptags|e }}</strong></a>{% endif %}
+        </nav>
+      </details>
     </aside>
   {% endif %}
 
@@ -80,13 +84,44 @@
     {{ body_html|safe }}
   </div>
 
+  {% if page.blog_series_next %}
+    <a class="post-continue-series" rel="next" href="{{ page.blog_series_next.url|url|e }}"><span><small>继续这个系列 · {{ page.blog_series.name|e }}</small><strong>{{ page.blog_series_next.title|striptags|e }}</strong></span><span aria-hidden="true">→</span></a>
+  {% elif page.blog_series %}
+    <a class="post-continue-series" href="{{ ('topics/#' ~ page.blog_series.id)|url|e }}"><span><small>本系列最后一篇</small><strong>回到{{ page.blog_series.name|e }}目录</strong></span><span aria-hidden="true">↑</span></a>
+  {% endif %}
+
+  {% if page.blog_exam_peers %}
+    <nav class="post-exam-years" aria-label="其他年份的{{ page.blog_exam_part|e }}">
+      <strong>跨年练习 · {{ page.blog_exam_part|e }}</strong>
+      {% for peer in page.blog_exam_peers %}
+        <a href="{{ peer.url|url|e }}" aria-label="{{ peer.title|striptags|e }}">{{ peer.blog_exam_year|e }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+
+  {% if page.blog_guide %}
+    <nav class="post-guide" aria-label="专题导航">
+      <a href="{{ ('topics/#' ~ page.blog_guide.id)|url|e }}">专题目录 · {{ page.blog_guide.name|e }} <small>{{ page.blog_guide_position }} / {{ page.blog_guide.posts|length }}</small></a>
+      {% if page.blog_guide_next %}
+      <a class="post-continue-series" href="{{ page.blog_guide_next.url|url|e }}"><span><small>专题下一篇</small><strong>{{ page.blog_guide_next.title|striptags|e }}</strong></span><span aria-hidden="true">→</span></a>
+      {% endif %}
+    </nav>
+  {% endif %}
+
+  {% if page.blog_backlinks %}
+    <aside class="post-backlinks" aria-labelledby="post-backlinks-title">
+      <h2 id="post-backlinks-title">提到本文的笔记 <small>{{ page.blog_backlinks|length }}</small></h2>
+      <ul>{% for source in page.blog_backlinks %}<li><a href="{{ source.url|url|e }}">{{ source.title|striptags|e }}</a></li>{% endfor %}</ul>
+    </aside>
+  {% endif %}
+
   {% if page.blog_related_pages %}
     <aside class="post-related" aria-labelledby="post-related-title">
       <header><span>RELATED NOTES</span><h2 id="post-related-title">{{ '同主题文章' if page.blog_related_by_topic else '也许你还会想读' }}</h2></header>
       <div>
         {% for related in page.blog_related_pages %}
-          <a href="{{ related.url|url }}">
-            <small>{{ related.blog_collection.mark }} · {{ related.blog_collection.label }}</small>
+          <a href="{{ related.url|url|e }}">
+            <small>{{ page.blog_related_topics[related.blog_src_uri]|join(' · ')|e }}</small>
             <strong>{{ related.title|striptags|e }}</strong>
             {% if related.blog_description_text %}<p>{{ related.blog_description_text|striptags|trim|truncate(86)|e }}</p>{% endif %}
             <span aria-hidden="true">→</span>
@@ -96,10 +131,7 @@
     </aside>
   {% endif %}
 
-  {% if page.blog_series_next %}
-    <a class="post-continue-series" rel="next" href="{{ page.blog_series_next.url|url|e }}"><span><small>继续这个系列 · {{ page.blog_series.name|e }}</small><strong>{{ page.blog_series_next.title|striptags|e }}</strong></span><span aria-hidden="true">→</span></a>
-  {% endif %}
-
+  {% if not page.blog_series and not page.blog_guide and (page.blog_newer_page or page.blog_older_page) %}
   <nav class="post-neighbors" aria-label="相邻文章">
     {% if page.blog_newer_page %}
       <a href="{{ page.blog_newer_page.url|url }}"><small>← 更新一篇</small><strong>{{ page.blog_newer_page.title|striptags|e }}</strong></a>
@@ -108,6 +140,7 @@
       <a href="{{ page.blog_older_page.url|url }}"><small>更早一篇 →</small><strong>{{ page.blog_older_page.title|striptags|e }}</strong></a>
     {% endif %}
   </nav>
+  {% endif %}
 
   <footer class="post-end-nav" aria-label="文章尾部导航">
     <div><span>读至此处</span><strong>愿这一页，成为下一次思考的起点。</strong></div>

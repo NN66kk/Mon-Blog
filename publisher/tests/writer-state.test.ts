@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import { createDraftTransition } from '../lib/draft-transition';
+import {
+  createRecoveryStore,
+  type LocalDraft,
+  type Recovery,
+} from '../lib/draft-recovery';
+import { portableImages } from '../lib/management';
 
 // Exercise the component's own async handlers with controlled network timing.
 // No browser, live API, or duplicate implementation of the handlers is needed.
@@ -81,6 +87,186 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+function recoveryFixture() {
+  const items = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return items.size;
+    },
+    key: (index) => [...items.keys()][index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => {
+      items.set(key, value);
+    },
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    clear: () => items.clear(),
+  };
+  const effect = findNode(
+    writer,
+    (node) =>
+      ts.isCallExpression(node) &&
+      node.expression.getText(writer) === 'useEffect' &&
+      node.getText(writer).includes('recoveryStore.current.write(draft)'),
+  );
+  const names = ['save', 'moveToDraft', 'restoreDraft'];
+  const functions = names.map((name) =>
+    findNode(
+      writer,
+      (node) => ts.isFunctionDeclaration(node) && node.name?.text === name,
+    ),
+  );
+  const key = findNode(
+    writer,
+    (node) =>
+      ts.isVariableStatement(node) &&
+      node.getText(writer).startsWith('const contentKey ='),
+  );
+  const source = `${key}
+    ${functions.join('\n')}
+    function edit(draft) { ${effect} }
+    return { edit, save, restoreDraft };`;
+  const id = crypto.randomUUID();
+  const saves: LocalDraft[] = [];
+  function tab(body: string, offline = false) {
+    const latest = {
+      current: {
+        id,
+        revision: 3,
+        title: '原文',
+        body,
+        collection: 'D-Orginals',
+        metadata: '',
+      } as LocalDraft,
+    };
+    const handlers = compile(source, {
+      latest,
+      recoveryStore: { current: createRecoveryStore(storage, 'alice') },
+      localCopy: { current: null },
+      restoring: { current: null },
+      dirtyRef: { current: Boolean(body) },
+      pending: { current: null },
+      transition: createDraftTransition(),
+      historyRequest: { current: 0 },
+      user: { id: 'alice' },
+      publishing: false,
+      uploading: false,
+      switching: false,
+      dirty: true,
+      error: '',
+      setTimeout() {},
+      useEffect: (run: () => void) => run(),
+      setSwitching() {},
+      setVersionHistory() {},
+      setRestoreVersion() {},
+      setVersionsOpen() {},
+      setLibrary() {},
+      setSaving() {},
+      setDirty() {},
+      setDraft() {},
+      setDrafts() {},
+      setRecoveries() {},
+      setNotice() {},
+      setError() {},
+      setLocalWarning() {},
+      window: { history: { replaceState() {} } },
+      portableImages,
+      api: async (path: string, method: string, draft: LocalDraft) => {
+        assert.deepEqual([path, method], ['drafts', 'POST']);
+        if (offline) throw new Error('offline');
+        saves.push(draft);
+        return { revision: draft.revision + 1 };
+      },
+    }) as {
+      edit(draft: LocalDraft): void;
+      save(): Promise<LocalDraft>;
+      restoreDraft(item: Recovery): Promise<void>;
+    };
+    if (body) handlers.edit(latest.current);
+    return { ...handlers, latest };
+  }
+  return { tab, storage, items, saves, id };
+}
+
+test('writer effects preserve tab A after a failed save while tab B saves, and recover A to a separate cloud draft', async () => {
+  const { tab, storage, items, saves, id } = recoveryFixture();
+  const offline = tab('A 断网编写', true);
+  await assert.rejects(offline.save(), /offline/);
+  await tab('B 云端编辑').save();
+  const [copy] = createRecoveryStore(storage, 'alice').list();
+  assert.equal(items.size, 1);
+  assert.equal(copy.draft.body, 'A 断网编写');
+  const reopened = tab('');
+  await reopened.restoreDraft(copy);
+  reopened.edit(reopened.latest.current);
+  assert.equal(
+    items.size,
+    2,
+    'the source stays available until the new private copy is saved',
+  );
+  await reopened.save();
+  assert.equal(items.size, 0);
+  assert.equal(saves[0].body, 'B 云端编辑');
+  assert.equal(saves[1].body, 'A 断网编写');
+  assert.equal(saves[1].revision, 0);
+  assert.notEqual(saves[1].id, id);
+});
+
+test('editing a restored copy before its first save keeps the unsaved original recoverable', async () => {
+  const { tab, storage, saves } = recoveryFixture();
+  tab('尚未进云端历史的文字', true);
+  const [copy] = createRecoveryStore(storage, 'alice').list();
+  const reopened = tab('');
+  await reopened.restoreDraft(copy);
+  reopened.edit(reopened.latest.current);
+  reopened.latest.current = {
+    ...reopened.latest.current,
+    body: '只留下这一句',
+  };
+  reopened.edit(reopened.latest.current);
+  await reopened.save();
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].body, '只留下这一句');
+  assert.deepEqual(createRecoveryStore(storage, 'alice').list(), [copy]);
+});
+
+test('the publish handler refuses an outdated report or any blocking error', async () => {
+  const handler = findNode(
+    writer,
+    (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'publish',
+  );
+  for (const [revision, errors] of [
+    [1, []],
+    [2, ['缺图']],
+    [2, []],
+  ] as const) {
+    const calls: string[] = [];
+    const run = compile(`${handler}\nreturn publish;`, {
+      latest: { current: { id: 'A', revision: 2 } },
+      dirtyRef: { current: false },
+      preflight: { id: 'A', revision, report: { errors } },
+      publishing: false,
+      transition: createDraftTransition(),
+      labels: {},
+      setPreflight() {},
+      setError() {},
+      setPublishing() {},
+      setJobs() {},
+      setNotice() {},
+      api: async (path: string) => {
+        calls.push(path);
+        return {};
+      },
+    }) as () => Promise<void>;
+    await run();
+    assert.deepEqual(
+      calls,
+      revision === 2 && !errors.length ? ['publish', 'drafts/A'] : [],
+    );
+  }
+});
 
 function historyFixture(api: (...args: unknown[]) => Promise<unknown>) {
   const latest = { current: { id: 'A', revision: 3 } };

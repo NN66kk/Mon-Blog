@@ -178,6 +178,8 @@ for (const mode of ['legacy', 'auto'] as const) {
     );
     assert.equal(preview.content_checked, true);
     assert.equal(preview.remote_checked, false);
+    assert.deepEqual((preview.checks as { topics: string[] }).topics, ['MCP']);
+    assert.match(JSON.stringify(preview.checks), /未填摘要/);
     assert.equal(
       h.sqlite.prepare('SELECT count(*) AS n FROM publications').get()!.n,
       0,

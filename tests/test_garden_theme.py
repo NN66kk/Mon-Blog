@@ -58,6 +58,8 @@ class GardenThemeTests(unittest.TestCase):
                 "- css/50-archive.css",
                 "- css/60-collection.css",
                 "- css/70-discovery.css",
+                "- css/80-garden.css",
+                "- css/90-reading.css",
             ],
         )
         self.assertNotIn("css/garden-v2.css", config)

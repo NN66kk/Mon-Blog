@@ -49,6 +49,10 @@ import {
 } from '@/components/ui/dialog';
 import { BLOG, COLLECTIONS, REPO } from '@/lib/content';
 import { createDraftTransition } from '@/lib/draft-transition';
+import { createRecoveryStore, type Recovery } from '@/lib/draft-recovery';
+import { portableImages } from '@/lib/management';
+import type { PublishCheck } from '@/lib/publish-check';
+import { DraftHints, PublishReport } from './publish-report';
 import { needsPublicationCheck } from '@/lib/publication';
 import {
   editorMetadata,
@@ -92,6 +96,7 @@ type Job = {
   error?: string;
   created_at: string;
   draft_id: string;
+  revision: number;
   action?: string;
 };
 const labels: Record<string, string> = {
@@ -148,6 +153,12 @@ export default function Writer({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [preflight, setPreflight] = useState<{
+    id: string;
+    revision: number;
+    report: PublishCheck;
+  } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [mode, setMode] = useState('write');
@@ -178,7 +189,17 @@ export default function Writer({
   const [connecting, setConnecting] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [recovery, setRecovery] = useState<Draft | null>(null);
+  const [recoveries, setRecoveries] = useState<Recovery[]>([]);
+  const [localWarning, setLocalWarning] = useState(false);
+  const recoveryStore = useRef<ReturnType<typeof createRecoveryStore> | null>(
+    null,
+  );
+  const localCopy = useRef<Recovery | null>(null);
+  const restoring = useRef<{
+    id: string;
+    initialContent: string;
+    item: Recovery;
+  } | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versionHistory, setVersionHistory] = useState<{
@@ -207,7 +228,6 @@ export default function Writer({
   const historyRequest = useRef(0);
   const transition = useRef(createDraftTransition<Draft>()).current;
   const dirtyRef = useRef(false);
-  const storageKey = `mon-writer-recovery:${user?.id || 'local'}`;
   latest.current = draft;
   dirtyRef.current = dirty;
   function change(update: Partial<Draft>) {
@@ -229,10 +249,13 @@ export default function Writer({
   useEffect(() => {
     setDraft(fresh());
     try {
-      const cached = localStorage.getItem(storageKey);
-      if (cached) setRecovery(JSON.parse(cached));
+      recoveryStore.current = createRecoveryStore(
+        localStorage,
+        user?.id ?? null,
+      );
+      setRecoveries(recoveryStore.current.list());
     } catch {
-      /* Storage may be unavailable. */
+      setLocalWarning(true);
     }
     if (user)
       reload()
@@ -251,11 +274,28 @@ export default function Writer({
     else setOpening(false);
   }, []);
   useEffect(() => {
+    // A second tab may still be editing a copy visible at startup. Drop
+    // stale entries as soon as that tab changes or confirms its snapshot.
+    function onStorage(event: StorageEvent) {
+      if (!event.key?.startsWith('mon-writer-recovery')) return;
+      setRecoveries((items) =>
+        items.some((item) => item.key === event.key)
+          ? items.filter((item) => item.key !== event.key)
+          : items,
+      );
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  useEffect(() => {
     if (dirty && draft.id) {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(draft));
+        if (recoveryStore.current) {
+          localCopy.current = recoveryStore.current.write(draft);
+          setLocalWarning(false);
+        }
       } catch {
-        /* Cloud save remains authoritative. */
+        setLocalWarning(true);
       }
     }
     if (!dirty || !user || !draft.id || publishing || switching || error)
@@ -360,7 +400,8 @@ export default function Writer({
   }
 
   async function exportFinalPreview() {
-    if (opening || switching || uploading || publishing || previewExporting) return;
+    if (opening || switching || uploading || publishing || previewExporting)
+      return;
     const snapshot = { ...latest.current };
     const problem = metadataProblem(snapshot.metadata);
     if (!snapshot.id || problem) {
@@ -375,7 +416,9 @@ export default function Writer({
       const filename = `mon-preview-${snapshot.id}.zip`;
       download(blob, filename);
       setPreviewFilename(filename);
-      setPreviewMessage(`已下载“${snapshot.title || '未命名文章'}”的编辑内容和私有图片，包括点击导出时尚未保存的修改。`);
+      setPreviewMessage(
+        `已下载“${snapshot.title || '未命名文章'}”的编辑内容和私有图片，包括点击导出时尚未保存的修改。`,
+      );
     } catch (error: any) {
       setPreviewMessage(error.message);
     } finally {
@@ -403,7 +446,8 @@ export default function Writer({
     const work = api('drafts', 'POST', snapshot).then((result) => {
       const saved = { ...snapshot, ...result };
       if (latest.current.id === snapshot.id) {
-        const same = contentKey(latest.current) === contentKey(snapshot);
+        const savedContent = contentKey(snapshot);
+        const same = contentKey(latest.current) === savedContent;
         latest.current = {
           ...latest.current,
           revision: result.revision,
@@ -414,10 +458,21 @@ export default function Writer({
         window.history.replaceState(null, '', `/write?draft=${snapshot.id}`);
         setDirty(!same);
         dirtyRef.current = !same;
-        if (same) {
-          try {
-            localStorage.removeItem(storageKey);
-          } catch {}
+        try {
+          if (same && localCopy.current?.draft.id === snapshot.id) {
+            recoveryStore.current?.acknowledge(localCopy.current);
+            localCopy.current = null;
+          }
+          if (restoring.current?.id === snapshot.id) {
+            // Edits before the first autosave are not in cloud history yet.
+            // Only retire the source if the original content itself was saved.
+            if (restoring.current.initialContent === savedContent) {
+              recoveryStore.current?.acknowledge(restoring.current.item);
+            }
+            restoring.current = null;
+          }
+        } catch {
+          setLocalWarning(true);
         }
       }
       setDrafts((items) => [
@@ -498,19 +553,31 @@ export default function Writer({
       await reload();
     }
   }
-  async function restoreDraft() {
-    if (!recovery) return;
-    const recovered = recovery;
+  async function restoreDraft(item: Recovery) {
+    const recovered = item.draft;
+    const id = crypto.randomUUID();
     const restored = await moveToDraft(
       async () => ({
-        ...recovered,
-        ...(latest.current.id === recovered.id
-          ? { revision: latest.current.revision }
-          : {}),
+        id,
+        revision: 0,
+        title: recovered.title,
+        collection: recovered.collection,
+        metadata: recovered.metadata,
+        body: portableImages(recovered.body, recovered.source_path),
       }),
       true,
     );
-    if (restored) setRecovery(null);
+    if (restored) {
+      restoring.current = {
+        id,
+        item,
+        initialContent: contentKey(latest.current),
+      };
+      setRecoveries((items) => items.filter((entry) => entry !== item));
+      setNotice(
+        '已恢复为独立草稿，原稿不变。更新旧文时请将修改合并到原编辑稿。',
+      );
+    }
   }
   function insert(before: string, after = '') {
     const element = editor.current;
@@ -697,8 +764,8 @@ export default function Writer({
       /* Show the source when the template needs correction. */
     }
   }
-  async function publish() {
-    if (transition.busy) return;
+  async function preparePublish() {
+    if (transition.busy || publishing) return;
     const problem = metadataProblem(latest.current.metadata);
     if (problem) {
       setError(problem);
@@ -710,21 +777,51 @@ export default function Writer({
       return;
     }
     setPublishing(true);
+    setChecking(true);
     setError('');
     try {
       const retry = jobs.some(
         (j) =>
           j.draft_id === latest.current.id &&
+          j.revision === latest.current.revision &&
           ['failed', 'cancelled'].includes(j.state),
       );
       const saved = await save(retry);
-      const job = await api('publish', 'POST', {
-        id: saved.id,
-        revision: saved.revision,
-      });
+      const payload = { id: saved.id, revision: saved.revision };
+      const report = await api('publish-check', 'POST', payload);
+      setPreflight({ ...payload, report });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setChecking(false);
+      setPublishing(false);
+    }
+  }
+  async function publish() {
+    if (
+      !preflight ||
+      preflight.report.errors.length ||
+      transition.busy ||
+      publishing
+    )
+      return;
+    const { id, revision } = preflight;
+    setPreflight(null);
+    if (
+      dirtyRef.current ||
+      latest.current.id !== id ||
+      latest.current.revision !== revision
+    ) {
+      setError('草稿已变化，请重新检查后发布。');
+      return;
+    }
+    setPublishing(true);
+    setError('');
+    try {
+      const job = await api('publish', 'POST', { id, revision });
       setJobs((items) => [job, ...items.filter((j) => j.id !== job.id)]);
       setNotice(labels[job.state] || '发布任务已创建');
-      const updated = await api(`drafts/${saved.id}`);
+      const updated = await api(`drafts/${id}`);
       if (latest.current.id === updated.id) {
         latest.current = {
           ...latest.current,
@@ -1038,7 +1135,7 @@ export default function Writer({
               </Button>
               <Button
                 className="publish-button"
-                onClick={publish}
+                onClick={preparePublish}
                 disabled={
                   publishing ||
                   switching ||
@@ -1054,7 +1151,7 @@ export default function Writer({
                 ) : (
                   <Send size={17} />
                 )}
-                {publishing ? '发布中…' : '发布文章'}
+                {checking ? '检查中…' : publishing ? '发布中…' : '发布文章'}
               </Button>
             </div>
           </div>
@@ -1066,17 +1163,37 @@ export default function Writer({
               </a>
             </div>
           )}
-          {recovery && (
+          {localWarning && (
+            <div className="message error" role="alert">
+              本机恢复副本不可用。请确认云端保存状态，离开前可先导出 Markdown。
+            </div>
+          )}
+          {recoveries.length > 0 && (
             <div className="recovery-banner">
-              <span>发现未保存的内容：{recovery.title || '未命名文章'}</span>
-              <Button
-                variant="outline"
-                onClick={restoreDraft}
-                disabled={publishing || uploading || switching}
-              >
-                恢复内容
-              </Button>
-              <Button variant="ghost" onClick={() => setRecovery(null)}>
+              <details className="local-copies">
+                <summary>本机有 {recoveries.length} 份未确认保存的内容</summary>
+                <p>
+                  可能包括其他标签页正在编辑的内容。恢复会新建私人草稿，原稿保留。
+                </p>
+                {recoveries.map((item) => (
+                  <div key={item.key}>
+                    <span>
+                      {item.draft.title || '未命名文章'} ·{' '}
+                      {item.draft.body.length} 字
+                      {item.savedAt > 0 &&
+                        ' · ' + new Date(item.savedAt).toLocaleString('zh-CN')}
+                    </span>
+                    <Button
+                      variant="outline"
+                      onClick={() => void restoreDraft(item)}
+                      disabled={opening || publishing || uploading || switching}
+                    >
+                      恢复为副本
+                    </Button>
+                  </div>
+                ))}
+              </details>
+              <Button variant="ghost" onClick={() => setRecoveries([])}>
                 稍后
               </Button>
             </div>
@@ -1119,13 +1236,15 @@ export default function Writer({
                         ? '正在切换草稿'
                         : saving
                           ? '正在保存'
-                          : !user
-                            ? '仅保存在本机'
-                            : dirty
-                              ? '等待保存'
-                              : draft.revision
-                                ? '已保存'
-                                : '新草稿'}
+                          : localWarning && !user
+                            ? '尚未保存'
+                            : !user
+                              ? '仅保存在本机'
+                              : dirty
+                                ? '等待保存'
+                                : draft.revision
+                                  ? '已保存'
+                                  : '新草稿'}
                   </span>
                 </span>
               </div>
@@ -1231,6 +1350,35 @@ export default function Writer({
                     }
                   />
                 </div>
+                <details className="frontmatter-wide series-settings">
+                  <summary>
+                    系列与阅读顺序
+                    {fields.series &&
+                      ` · ${fields.series}${fields.seriesOrder ? ' / ' + fields.seriesOrder : ''}`}
+                  </summary>
+                  <div className="frontmatter-field">
+                    <label htmlFor="yaml-series">系列名称</label>
+                    <Input
+                      id="yaml-series"
+                      value={fields.series}
+                      onChange={(e) => setMeta('series', e.target.value)}
+                      disabled={
+                        publishing || switching || opening || Boolean(yamlError)
+                      }
+                    />
+                    <label htmlFor="yaml-series-order">系列序号</label>
+                    <Input
+                      id="yaml-series-order"
+                      inputMode="numeric"
+                      value={fields.seriesOrder}
+                      onChange={(e) => setMeta('series_order', e.target.value)}
+                      disabled={
+                        publishing || switching || opening || Boolean(yamlError)
+                      }
+                    />
+                    <small>填写正整数。留空时，排在有序号的文章之后。</small>
+                  </div>
+                </details>
                 <div className="frontmatter-help">
                   <span>逐项填写会同步到 YAML，其他原有字段会保留。</span>
                   <Button
@@ -1246,6 +1394,7 @@ export default function Writer({
                   </p>
                 )}
               </section>
+              <DraftHints key={draft.id} draft={draft} />
               <div className="editor-toolbar">
                 <div className="format-tools">
                   <Button
@@ -1383,7 +1532,8 @@ export default function Writer({
               ) : (
                 <div className="preview-pane">
                   <p className="preview-note">
-                    即时预览用于边写边看。Wiki Link、提示块和整页样式可通过“最终页面预览”在本机构建核验。
+                    即时预览用于边写边看。Wiki
+                    Link、提示块和整页样式可通过“最终页面预览”在本机构建核验。
                   </p>
                   <article className="prose">
                     <ReactMarkdown
@@ -1603,6 +1753,38 @@ export default function Writer({
           </div>
         </main>
       </div>
+      <Dialog
+        open={Boolean(preflight)}
+        onOpenChange={(open) => {
+          if (!open) setPreflight(null);
+        }}
+      >
+        <DialogContent className="template-dialog">
+          <DialogHeader>
+            <DialogTitle>发布前检查</DialogTitle>
+            <DialogDescription>
+              《{draft.title}》第 {preflight?.revision} 版 · {collection.name}
+              。确认发布后才会提交到公开博客。
+            </DialogDescription>
+          </DialogHeader>
+          {preflight && <PublishReport report={preflight.report} />}
+          <div className="publish-check-actions">
+            <Button variant="outline" onClick={() => setPreflight(null)}>
+              返回修改
+            </Button>
+            <Button
+              disabled={
+                publishing ||
+                !preflight ||
+                Boolean(preflight.report.errors.length)
+              }
+              onClick={publish}
+            >
+              确认发布
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={versionsOpen} onOpenChange={setVersionsOpen}>
         <DialogContent className="manager-history-dialog">
           <DialogHeader>
@@ -1785,22 +1967,35 @@ export default function Writer({
           <DialogHeader>
             <DialogTitle>最终页面预览</DialogTitle>
             <DialogDescription>
-              导出当前编辑内容，在本机使用博客的 MkDocs 主题、链接规则与扩展构建完整页面。
+              导出当前编辑内容，在本机使用博客的 MkDocs
+              主题、链接规则与扩展构建完整页面。
             </DialogDescription>
           </DialogHeader>
           <p>
-            预览包包含点击导出时的正文、YAML 和私有图片，包括尚未保存的修改。它是该时刻的快照；继续编辑后需重新导出。
+            预览包包含点击导出时的正文、YAML
+            和私有图片，包括尚未保存的修改。它是该时刻的快照；继续编辑后需重新导出。
           </p>
           <Button
             onClick={() => void exportFinalPreview()}
-            disabled={previewExporting || opening || switching || publishing || uploading}
+            disabled={
+              previewExporting ||
+              opening ||
+              switching ||
+              publishing ||
+              uploading
+            }
           >
-            {previewExporting ? <LoaderCircle className="spin" /> : <Download size={17} />}
+            {previewExporting ? (
+              <LoaderCircle className="spin" />
+            ) : (
+              <Download size={17} />
+            )}
             {previewExporting ? '正在打包…' : '导出当前内容的预览包'}
           </Button>
           {previewMessage && <p role="status">{previewMessage}</p>}
           <p>
-            在已安装博客 Python 依赖的本机仓库目录运行以下命令，将 ZIP 路径改为实际下载位置：
+            在已安装博客 Python 依赖的本机仓库目录运行以下命令，将 ZIP
+            路径改为实际下载位置：
           </p>
           <pre className="template-preview">
             {`.venv/bin/python scripts/preview_draft.py ~/Downloads/${previewFilename || 'mon-preview-草稿ID.zip'}`}
@@ -1812,7 +2007,8 @@ export default function Writer({
             页面使用本机仓库当前版本，核验当前正文和主题排版。尚未分配文件名的新草稿使用临时链接，正式链接、首发与修订时间以之后的保存、发布结果为准。
           </small>
           <small>
-            仓库已有图片及 Wiki Link 使用本机内容；外链图片和 CDN 脚本仍需联网。预览包和临时副本含私有内容，请保存在自己的设备上。
+            仓库已有图片及 Wiki Link 使用本机内容；外链图片和 CDN
+            脚本仍需联网。预览包和临时副本含私有内容，请保存在自己的设备上。
           </small>
         </DialogContent>
       </Dialog>
