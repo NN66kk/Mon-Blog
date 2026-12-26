@@ -2,41 +2,50 @@
 
 {% block content %}
 <div class="garden-topics" data-page-layout="topics">
-  <header class="archive-hero">
-    <span class="garden-eyebrow"><i aria-hidden="true"></i> TOPICS &amp; SERIES</span>
-    <div class="archive-hero__heading">
+  <header class="garden-heading garden-heading--mountain">
+    <div>
+      <span>{{ blog.guides|length }} 个专题　/　{{ blog.topics|length }} 个主题</span>
       <h1{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>主题与系列</h1>
       <p>选一条路线从头读，或按主题找一篇笔记。</p>
     </div>
-    <nav class="topics-jump" aria-label="主题页导航">
+  </header>
+  <nav class="topics-jump" aria-label="主题页导航">
       {% if blog.guides %}<a href="#guides-list">精选专题 <small>{{ blog.guides|length }}</small></a>{% endif %}
       <a href="#topics-list">主题索引 <small>{{ blog.topics|length }}</small></a>
       <a href="#series-list">系列目录 <small>{{ blog.series|length }}</small></a>
       {% if blog.exam_rows %}<a href="#exam-list">英语一真题</a>{% endif %}
-    </nav>
-  </header>
+  </nav>
 
   {% if blog.guides %}
-  <section class="topics-section" aria-labelledby="guides-list">
-    <header><span class="garden-kicker">READING GUIDES</span><h2 id="guides-list">精选专题</h2></header>
-    <div class="topics-grid">
+  <section class="guide-browser" aria-labelledby="guides-list" data-guide-browser>
+    <h2 id="guides-list" class="sr-only">精选专题</h2>
+    <nav aria-label="选择阅读专题">
       {% for guide in blog.guides %}
-      <section class="topic-group reading-guide" id="{{ guide.id|e }}" aria-labelledby="{{ guide.id|e }}-title" tabindex="-1">
-        <header><h3 id="{{ guide.id|e }}-title">{{ guide.name|e }}</h3><span>{{ guide.posts|length }} 篇</span></header>
-        <p>{{ guide.description|e }}</p>
-        <ol>
-          {% for post in guide.posts %}
-          <li><a href="{{ post.url|url|e }}">{{ post.title|striptags|e }}</a></li>
-          {% endfor %}
-        </ol>
-      </section>
+        <a href="#{{ guide.id|e }}" data-guide-tab="{{ guide.id|e }}" aria-controls="{{ guide.id|e }}">
+          <span aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
+          <strong>{{ guide.name|e }}</strong>
+          <span aria-hidden="true">→</span>
+        </a>
+      {% endfor %}
+    </nav>
+    <div>
+      {% for guide in blog.guides %}
+        <section class="reading-guide" id="{{ guide.id|e }}" data-guide-panel aria-labelledby="{{ guide.id|e }}-title" tabindex="-1">
+          <h3 id="{{ guide.id|e }}-title">{{ guide.name|e }}</h3>
+          <p>{{ guide.description|e }}</p>
+          <ol>
+            {% for post in guide.posts %}
+              <li><a href="{{ post.url|url|e }}">{{ post.title|striptags|e }} <span aria-hidden="true">↗</span></a></li>
+            {% endfor %}
+          </ol>
+        </section>
       {% endfor %}
     </div>
   </section>
   {% endif %}
 
   <section class="topics-section" aria-labelledby="topics-list">
-    <header><span class="garden-kicker">TOPIC INDEX</span><h2 id="topics-list">按主题探索</h2></header>
+    <header class="garden-section"><h2 id="topics-list">主题索引</h2></header>
     <nav class="topic-chips" aria-label="主题目录">
       {% for topic in blog.topics if topic.posts|length > 1 %}
       <a href="#{{ topic.id|e }}">{{ topic.name|e }} <small>{{ topic.posts|length }}</small></a>
@@ -76,7 +85,7 @@
   </section>
 
   <section class="topics-section" aria-labelledby="series-list">
-    <header><span class="garden-kicker">READ IN ORDER</span><h2 id="series-list">按系列阅读</h2></header>
+    <header class="garden-section"><h2 id="series-list">系列目录</h2></header>
     {% if blog.exam_rows %}
       <section class="exam-index" aria-labelledby="exam-list">
         <h3 id="exam-list">考研英语一真题</h3>

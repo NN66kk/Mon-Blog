@@ -7,7 +7,7 @@
   <form method="dialog">
     <header><h2 id="reader-heading">阅读设置</h2><button value="close" autofocus aria-label="关闭阅读设置">关闭</button></header>
     {% for key, title, choices in [
-      ('font', '正文字体', [('wenkai','文楷'),('sans','系统黑体'),('song','宋体')]),
+      ('font', '正文字体', [('song','宋体'),('wenkai','文楷'),('sans','系统黑体')]),
       ('size', '字号', [('small','小'),('normal','标准'),('large','大')]),
       ('spacing', '行间距', [('tight','紧凑'),('normal','标准'),('loose','宽松')]),
       ('width', '正文宽度', [('narrow','窄'),('normal','标准'),('wide','宽')])

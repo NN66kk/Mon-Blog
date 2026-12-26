@@ -125,6 +125,22 @@ class HomeFeedTests(unittest.TestCase):
             [page.url for page in (newest, morning, earlier, updated, filename_date)],
         )
 
+    def test_travel_art_stays_attached_to_the_listed_source_and_not_guide_order(self):
+        post = make_page("walk")
+        post.blog_src_uri = "A-Life/260928233305.md"
+        post.title = "Renamed walk"
+        other = make_page("other")
+        other.blog_src_uri = other.file.src_uri
+        blog = build_blog([])
+        blog["guides"] = [{"id": "guide-trails", "name": "行路", "posts": [other, post]}]
+        html = render_home(blog)
+        self.assertIn("读书与行路", html)
+        self.assertIn('href="topics/#guide-trails"', html)
+        self.assertIn('src="assets/images/autumn-small.webp"', html)
+        self.assertNotIn("frost-small.webp", html)
+        self.assertIn("Renamed walk", html)
+        self.assertNotIn("autumn-small.webp", render_home(build_blog([])))
+
     def test_empty_home_has_no_recommendation_or_article(self):
         html = render_home(build_blog([]))
 

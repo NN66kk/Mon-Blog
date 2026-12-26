@@ -4,39 +4,38 @@
   {% set body_html = page.content %}
 
   <div class="about-page" data-page-layout="about">
-    <header class="about-hero">
-      <div class="about-hero__copy">
-        <span class="garden-eyebrow"><i aria-hidden="true"></i> ABOUT THE GARDENER</span>
-        <h1{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>关于我</h1>
-        <p>一些兴趣，也有一些不太好改的习惯。</p>
-      </div>
-      <div class="about-portrait" aria-hidden="true">
-        <span>M</span>
-        <small>MON · BEIJING</small>
-      </div>
-    </header>
-
     <div class="about-layout">
-      <aside class="about-index" aria-label="个人关键词">
-        <span>关键词</span>
-        <ul>
-          <li><b>01</b> 写作与记录</li>
-          <li><b>02</b> 徒步与搏击</li>
-          <li><b>03</b> AI 与心理学</li>
-          <li><b>04</b> 独处与思考</li>
-          <li><b>05</b> <a href="{{ 'projects/'|url }}">我的作品 ↗</a></li>
-        </ul>
-      </aside>
-      <div class="about-body post-body">{{ body_html|safe }}</div>
+      <div class="about-portrait" aria-hidden="true">
+        <div></div>
+        <span>北京　/　Mon</span>
+      </div>
+      <div>
+        <h1{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>你好，我是 Mon<span>。</span></h1>
+        <div class="about-body post-body">{{ body_html|safe }}</div>
+        <nav class="about-index" aria-label="继续了解我">
+          <ul>
+            <li><a href="{{ 'projects/'|url }}">看看我的工具 ↗</a></li>
+            {% for guide in blog.guides if guide.id == 'guide-trails' %}
+              <li><a href="{{ ('topics/#' ~ guide.id)|url|e }}">看看我走过的山路 ↗</a></li>
+            {% endfor %}
+          </ul>
+        </nav>
+      </div>
     </div>
 
     <section class="about-paths" aria-labelledby="about-paths-title">
-      <header><span>继续逛逛</span><h2 id="about-paths-title">最近写的几篇</h2></header>
-      <div>
-        {% for post in blog.recent[:3] %}
-          <a href="{{ post.url|url }}"><small>{{ post.blog_collection.mark }} · {{ post.blog_collection.label }}</small><strong>{{ post.title|striptags|e }}</strong><span aria-hidden="true">→</span></a>
-        {% endfor %}
-      </div>
+      <header class="garden-section">
+        <h2 id="about-paths-title">最近写的几篇</h2>
+        <a class="garden-more-link" href="{{ 'archive/'|url }}">全部文章 →</a>
+      </header>
+      {% for post in blog.recent[:3] %}
+        <a href="{{ post.url|url|e }}">
+          <time datetime="{{ post.blog_publish_iso|e }}">{{ post.blog_publish_label[:10]|replace('-', '.')|e }}</time>
+          <small>{{ post.blog_collection.label|e }}</small>
+          <strong>{{ post.title|striptags|e }}</strong>
+          <span aria-hidden="true">↗</span>
+        </a>
+      {% endfor %}
     </section>
   </div>
 {% endblock %}

@@ -1,5 +1,6 @@
 """Optimize only the copies of theme assets passed to the static-site writer."""
 
+from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 import re
@@ -36,7 +37,26 @@ def defer_search(bundle, installed_version):
     return bundle.replace(INDEX_REQUEST, f"({gate})({INDEX_REQUEST})")
 
 
+def asset_url(files, path):
+    """Let returning visitors load the CSS and scripts paired with the new HTML."""
+    source = re.sub(r"\?v=[0-9a-f]{12}$", "", path)
+    if not source.startswith(("css/", "javascripts/")) or "?" in source:
+        return path
+    file = files.get_file_from_path(source)
+    if file is None:
+        return path
+    return f"{source}?v={sha256(file.content_bytes).hexdigest()[:12]}"
+
+
 def on_files(files, config):
+    for assets in (config.extra_css, config.extra_javascript):
+        for index, item in enumerate(assets):
+            if isinstance(item, str):
+                assets[index] = asset_url(files, item)
+            else:
+                # MkDocs preserves module, defer, and async attributes on this object.
+                item.path = asset_url(files, item.path)
+
     bundle = files.get_file_from_path(MATERIAL_BUNDLE)
     if bundle is None:
         raise PluginError(f"Expected the Material {MATERIAL_VERSION} JavaScript bundle.")

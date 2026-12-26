@@ -1,5 +1,5 @@
 (() => {
-  const defaults = { font: "wenkai", size: "normal", width: "normal", spacing: "normal", memory: true };
+  const defaults = { font: "song", size: "normal", width: "normal", spacing: "normal", memory: true };
   const base = new URL(document.querySelector(".site-brand")?.href || "/", location.href);
   const prefix = "mon:" + base.pathname;
   let current, dispose, preferences;

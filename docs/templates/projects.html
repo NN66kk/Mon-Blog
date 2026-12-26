@@ -1,8 +1,22 @@
 {% extends "main.html" %}
 
 {% block content %}
+  {# Keep the source Markdown, including all heading IDs and permalinks. #}
+  {% set sections = page.content.split('<h2 ') %}
   <div class="garden-projects" data-page-layout="projects">
-    <span class="garden-eyebrow">MON’S PROJECTS</span>
-    {{ page.content|safe }}
+    <header class="garden-heading garden-heading--desk">
+      <div>
+        <span>写作、工作与学习</span>
+        {{ sections[0]|safe }}
+      </div>
+    </header>
+    <div class="project-list">
+      {% for section in sections[1:] %}
+        <section class="project-entry">
+          <span aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
+          <div><h2 {{ section|safe }}</div>
+        </section>
+      {% endfor %}
+    </div>
   </div>
 {% endblock %}

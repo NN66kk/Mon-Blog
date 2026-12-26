@@ -1,0 +1,17 @@
+{% extends "main.html" %}
+
+{% block content %}
+  <div class="missing-page">
+    <header class="garden-heading garden-heading--mountain">
+      <div>
+        <span>404</span>
+        <h1>没有找到这一页</h1>
+        <p>地址可能已更改，可以到文章库按标题或主题查找。</p>
+      </div>
+    </header>
+    <nav aria-label="继续浏览">
+      <a class="garden-more-link" href="{{ nav.homepage.url|url }}">← 回到首页</a>
+      <a class="garden-more-link" href="{{ 'archive/'|url }}">浏览文章库 →</a>
+    </nav>
+  </div>
+{% endblock %}

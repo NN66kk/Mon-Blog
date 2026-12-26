@@ -23,7 +23,7 @@
   <meta property="og:image" content="{{ (config.site_url ~ 'assets/images/og-garden.png')|e }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Mon 的个人花园品牌封面">
+  <meta property="og:image:alt" content="Mon 的数字花园 · 读书与行路">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ social_title|striptags|e }}">
   <meta name="twitter:description" content="{{ social_description|striptags|e }}">
@@ -63,20 +63,8 @@
   {% endif %}
 {% endblock %}
 
-{% block site_nav %}
-  {% if "toc.integrate" not in features %}
-    {% if page and page.meta and page.meta.hide %}
-      {% set hidden = "hidden" if "toc" in page.meta.hide %}
-    {% endif %}
-    <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" {{ hidden }}>
-      <div class="md-sidebar__scrollwrap">
-        <div class="md-sidebar__inner">
-          {% include "partials/toc.html" %}
-        </div>
-      </div>
-    </div>
-  {% endif %}
-{% endblock %}
+{# The contents rail shares a row with the post body, below its full-width heading. #}
+{% block site_nav %}{% endblock %}
 
 {% block container %}
   <div
@@ -97,5 +85,15 @@
 {% endblock %}
 
 {% block footer %}
-<footer class="garden-colophon"><div class="garden-colophon__inner"><div><strong>Mon 的个人花园</strong><p>独处 · 观察 · 前行</p></div><nav aria-label="页脚导航"><a href="{{ config.extra.about_url|url }}">关于我</a><a href="{{ 'archive/'|url }}">全部文章</a>{% if config.extra.rss_feed %}<a href="{{ config.extra.rss_feed|url|e }}">RSS 订阅 ↗</a>{% endif %}</nav></div></footer>
+<footer class="garden-colophon">
+  <div class="garden-colophon__inner">
+    <div><strong>Mon 的数字花园</strong><p>独处 · 观察 · 前行</p></div>
+    <nav aria-label="页脚导航">
+      <a href="{{ config.extra.about_url|url }}">关于我</a>
+      <a href="{{ 'archive/'|url }}">全部文章</a>
+      {% if config.extra.rss_feed %}<a href="{{ config.extra.rss_feed|url|e }}">RSS 订阅 ↗</a>{% endif %}
+      <a href="{{ config.repo_url }}" target="_blank" rel="noopener noreferrer">GitHub ↗<span class="sr-only">（新窗口）</span></a>
+    </nav>
+  </div>
+</footer>
 {% endblock %}

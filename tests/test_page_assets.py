@@ -1,5 +1,6 @@
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 import re
 import unittest
 
@@ -13,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PageAssetsTests(unittest.TestCase):
+    def test_theme_urls_track_local_changes_without_accumulating_versions(self):
+        source = SimpleNamespace(content_bytes=b"body { color: black; }")
+        paths = {"css/00-tokens.css": source, "javascripts/site-ui.js": source}
+        files = SimpleNamespace(get_file_from_path=paths.get)
+        for path in paths:
+            first = page_assets.asset_url(files, path)
+            self.assertTrue(first.startswith(path + "?v="))
+            self.assertEqual(page_assets.asset_url(files, first), first)
+            source.content_bytes += b" "
+            self.assertNotEqual(page_assets.asset_url(files, first), first)
+        for path in ["https://example.org/style.css", "css/other.css", "css/a.css?lang=zh"]:
+            self.assertEqual(page_assets.asset_url(files, path), path)
+
     def test_pinned_material_search_is_wrapped_once(self):
         bundle = Path(material.__file__).parent / "templates" / page_assets.MATERIAL_BUNDLE
         source = bundle.read_text(encoding="utf-8")

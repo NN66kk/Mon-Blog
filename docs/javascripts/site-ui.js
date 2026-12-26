@@ -63,17 +63,35 @@ function enhanceCodeBlocks(root = document) {
     if (pre) {
       pre.setAttribute("aria-label", `${label} 代码`);
 
-      window.requestAnimationFrame(() => {
-        if (pre.scrollWidth > pre.clientWidth + 1) {
-          pre.tabIndex = 0;
-          frame.dataset.codeScrollable = "true";
-          shell.dataset.codeScrollable = "true";
-        } else {
-          pre.removeAttribute("tabindex");
-          delete frame.dataset.codeScrollable;
-          delete shell.dataset.codeScrollable;
+      const code = pre.querySelector("code");
+      const scroller = code || pre;
+      function measure() {
+        const overflows = scroller.scrollWidth > scroller.clientWidth + 1;
+        if (overflows) scroller.tabIndex = 0;
+        else scroller.removeAttribute("tabindex");
+        if (overflows) shell.dataset.codeScrollable = "true";
+        else delete shell.dataset.codeScrollable;
+      }
+
+      // A separate line-number column must stay aligned with its source.
+      if (code && shell === frame && !frame.querySelector(".code-wrap")) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "code-wrap";
+        button.setAttribute("aria-label", "自动换行");
+        button.title = "切换代码自动换行";
+        function setWrap(enabled) {
+          frame.dataset.wrap = String(enabled);
+          button.setAttribute("aria-pressed", String(enabled));
         }
-      });
+        setWrap(window.matchMedia("(max-width: 660px)").matches);
+        button.addEventListener("click", () => {
+          setWrap(frame.dataset.wrap !== "true");
+          measure();
+        });
+        frame.append(button);
+      }
+      window.requestAnimationFrame(measure);
     }
   });
 }

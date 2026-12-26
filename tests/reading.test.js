@@ -32,6 +32,33 @@ test("home supports shareable views and keeps the accessible selection in sync",
   assert.deepEqual(selected(), ["recent"]);
 });
 
+test("guide deep links open one panel and retain native modified clicks", () => {
+  const location = new URL("https://example.test/blog/topics/#guide-trails");
+  const panels = ["guide-tools", "guide-trails"].map(id => ({id}));
+  const tabs = panels.map(({id}) => Object.assign(new EventTarget(), {
+    dataset: {guideTab: id},
+    setAttribute(key, value) { this[key] = value; },
+    removeAttribute(key) { delete this[key]; },
+  }));
+  const browser = { dataset: {}, querySelectorAll: s => s === "[data-guide-tab]" ? tabs : panels };
+  const window = new EventTarget();
+  const document = {querySelector: s => s === "[data-guide-browser]" ? browser : null};
+  run("garden.js", {window, document, location,
+    history: {replaceState: (_, __, url) => {location.href = url.href;}}});
+  assert.equal(tabs[1]["aria-current"], "true");
+  assert.equal(panels[0].hidden, true);
+  assert.equal(panels[1].hidden, false);
+  tabs[0].dispatchEvent(Object.assign(new Event("click"), {metaKey: true}));
+  assert.equal(location.hash, "#guide-trails");
+  tabs[0].dispatchEvent(new Event("click"));
+  assert.equal(location.hash, "#guide-tools");
+  assert.equal(panels[0].hidden, false);
+  assert.equal(panels[1].hidden, true);
+  location.hash = "#guide-trails";
+  window.dispatchEvent(new Event("hashchange"));
+  assert.equal(panels[1].hidden, false);
+});
+
 function openArticle({memory = true, tracked = true} = {}) {
   const location = new URL("https://example.test/blog/note/");
   const saved = new Map([["mon:/blog/settings", JSON.stringify({memory})]]);

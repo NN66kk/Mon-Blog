@@ -16,11 +16,11 @@
     </button>
 
     <a href="{{ nav.homepage.url|url }}" class="site-brand" aria-label="{{ config.site_name }} 首页" data-md-component="logo">
-      <span class="site-brand__mark" aria-hidden="true">M</span>
-      <span class="site-brand__copy">
-        <strong>Mon 的个人花园</strong>
-        <small>独处 · 观察 · 前行</small>
-      </span>
+      <svg class="site-brand__mark" viewBox="0 0 48 40" fill="none" aria-hidden="true">
+        <path d="M2 33Q9 26 18 6Q21 11 26 21L32 12 45 33 29 25 24 33 17 19 11 30ZM17 19L7 33M29 25 32 20 40 31" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <circle cx="35" cy="6" r="4.2" fill="var(--garden-copper)"/>
+      </svg>
+      <strong>Mon 的数字花园</strong>
     </a>
 
     <div class="site-header__nav" aria-label="主要导航">
@@ -29,8 +29,6 @@
       <a data-site-nav="topics" href="{{ 'topics/'|url }}"{% if src_uri == 'topics.md' %} class="is-active" aria-current="page"{% endif %}>主题与系列</a>
       <a data-site-nav="projects" href="{{ 'projects/'|url }}"{% if src_uri == 'projects.md' %} class="is-active" aria-current="page"{% endif %}>作品</a>
       <a data-site-nav="about" href="{{ config.extra.about_url | url }}"{% if page.blog_is_about|default(false) %} class="is-active" aria-current="page"{% endif %}>关于我</a>
-      {% if config.extra.rss_feed %}<a href="{{ config.extra.rss_feed|url|e }}" aria-label="RSS 订阅">RSS</a>{% endif %}
-      <a href="{{ config.repo_url }}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only">（新窗口）</span></a>
     </div>
 
     <div class="site-header__actions">
@@ -49,7 +47,6 @@
           >
             {% set icon = config.theme.icon.search or "material/magnify" %}
             {% include ".icons/" ~ icon ~ ".svg" %}
-            <span class="site-search-label">搜索</span><kbd class="site-search-shortcut" aria-hidden="true">⌘ K</kbd>
           </button>
           {% include "partials/search.html" %}
         {% endif %}
@@ -58,7 +55,11 @@
       {% if config.theme.palette and not config.theme.palette is mapping %}
         {% include "partials/palette.html" %}
       {% endif %}
-
+      {% if config.extra.rss_feed %}
+        <a class="md-header__button md-icon site-header__rss" href="{{ config.extra.rss_feed|url|e }}" aria-label="RSS 订阅" title="RSS 订阅">
+          {% include ".icons/octicons/rss-24.svg" %}
+        </a>
+      {% endif %}
     </div>
   </nav>
 
@@ -67,8 +68,7 @@
     <section class="site-mobile-nav__sheet" role="dialog" aria-modal="true" aria-labelledby="site-mobile-nav-title">
       <header>
         <div>
-          <span>MON'S GARDEN</span>
-          <h2 id="site-mobile-nav-title">从哪条小径开始？</h2>
+          <h2 id="site-mobile-nav-title">Mon 的数字花园</h2>
         </div>
         <button type="button" aria-label="关闭站点导航" data-site-menu-close>×</button>
       </header>
