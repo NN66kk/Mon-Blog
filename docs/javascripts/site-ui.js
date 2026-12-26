@@ -683,8 +683,46 @@ function initializeSearchButton(root = document) {
   syncExpanded();
 }
 
+// Material changes the URL before fetching the next page. The outgoing page's
+// debounced scroll and heading tracking can then overwrite the new entry.
+function trackInstantNavigation(view) {
+  let currentPath = view.location.pathname;
+  let pending;
+  view.location$?.subscribe(({ pathname, hash }) => {
+    pending = pathname === currentPath ? null : { pathname, hash, y: view.history.state?.y };
+  });
+
+  return () => {
+    const target = pending;
+    pending = null;
+    const url = new URL(view.location.href);
+    currentPath = url.pathname;
+    if (target?.pathname !== currentPath) return;
+
+    // Restore the fragment before the home and topic panels choose their tab.
+    if (url.hash !== target.hash) {
+      url.hash = target.hash;
+      view.history.replaceState(view.history.state, "", url);
+    }
+    if (url.searchParams.get("resume") === "1") return;
+    if (Number.isFinite(target.y) || !target.hash) {
+      const top = target.y ?? 0;
+      if (view.scrollY !== top) view.scrollTo({ top, left: 0, behavior: "instant" });
+      return;
+    }
+    view.requestAnimationFrame(() => {
+      if (view.location.pathname !== target.pathname || view.location.hash !== target.hash) return;
+      let id = target.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* Literal percent in the fragment. */ }
+      const section = view.document.getElementById(id);
+      if (section) section.scrollIntoView({ behavior: "instant" });
+      else view.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    });
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { searchMetadataKey, indexSearchMetadata, searchRank };
+  module.exports = { searchMetadataKey, indexSearchMetadata, searchRank, trackInstantNavigation };
 }
 
 function updateSiteUi(root = document) {
@@ -732,7 +770,9 @@ if (typeof document !== "undefined") {
   bindSiteUi();
 
   if (typeof document$ !== "undefined" && typeof document$.subscribe === "function") {
+    const restorePosition = trackInstantNavigation(window);
     document$.subscribe(() => {
+      restorePosition();
       bindSiteUi();
       window.requestAnimationFrame(() => updateSiteUi());
     });

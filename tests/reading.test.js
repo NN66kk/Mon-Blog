@@ -59,8 +59,8 @@ test("guide deep links open one panel and retain native modified clicks", () => 
   assert.equal(panels[1].hidden, false);
 });
 
-function openArticle({memory = true, tracked = true} = {}) {
-  const location = new URL("https://example.test/blog/note/");
+function openArticle({memory = true, tracked = true, fragment = "", initialY = 0} = {}) {
+  const location = new URL("https://example.test/blog/note/" + fragment);
   const saved = new Map([["mon:/blog/settings", JSON.stringify({memory})]]);
   const window = new EventTarget();
   const document = new EventTarget();
@@ -78,7 +78,7 @@ function openArticle({memory = true, tracked = true} = {}) {
   node(".site-header").offsetHeight = 64;
   node(".post-header-title").textContent = "测试文章";
   const body = node("[data-post-body]");
-  let y = 0;
+  let y = initialY;
   body.getBoundingClientRect = () => ({top: 180 - y, bottom: 2180 - y, height: 2000});
   body.children = [0,1,2,3].map(i => ({
     getBoundingClientRect: () => ({top: 180 + i * 500 - y, height: 500}),
@@ -94,6 +94,13 @@ function openArticle({memory = true, tracked = true} = {}) {
     location,
   };
 }
+
+test("record an initial TOC jump even when it precedes the first scroll event", () => {
+  const page = openArticle({fragment: "#chapter", initialY: 950});
+  page.flush();
+  assert.equal(page.read()[0].index, 1);
+  assert.equal(page.read()[0].fraction, .7);
+});
 
 test("instant navigation cannot overwrite the saved paragraph with the outgoing scroll reset", () => {
   const page = openArticle();

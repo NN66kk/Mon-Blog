@@ -208,7 +208,11 @@
       }
     }
     if (!previous) record({ progress: 0 });
-    requestAnimationFrame(() => { ready = true; });
+    requestAnimationFrame(() => {
+      ready = true;
+      // The first TOC jump can finish before the new article gets a scroll event.
+      if (url.hash) capture();
+    });
     window.addEventListener("scroll", () => {
       if (!prompt.hidden && body.getBoundingClientRect().top < -80) prompt.hidden = true;
       capture();
