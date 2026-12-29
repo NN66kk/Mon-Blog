@@ -1,7 +1,10 @@
 :root {
   --garden-serif: Baskerville, "Songti SC", STSong, SimSun, "Noto Serif CJK SC", "LXGW WenKai", serif;
-  --garden-kai: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", serif;
+  --garden-kai: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Noto Sans SC", serif;
   --garden-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --garden-title: "Noto Sans SC", var(--garden-sans);
+  --garden-title-weight: 650;
+  --garden-prose: var(--garden-kai);
   --garden-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --md-text-font: "LXGW WenKai";
   --md-text-font-family: var(--garden-sans);

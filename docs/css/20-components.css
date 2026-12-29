@@ -7,10 +7,12 @@
 .md-typeset h1,
 .md-typeset h2,
 .md-typeset h3,
-.md-typeset h4 {
+.md-typeset h4,
+.md-typeset h5,
+.md-typeset h6 {
   color: var(--garden-ink);
-  font-family: var(--garden-serif);
-  font-weight: 700;
+  font-family: var(--garden-title);
+  font-weight: var(--garden-title-weight);
   letter-spacing: .02em;
   overflow-wrap: anywhere;
 }
@@ -143,7 +145,7 @@
   margin: 0.35rem 0 0;
   padding: 0;
   border: 0;
-  font: 700 clamp(1.55rem, 3vw, 2.25rem)/1.2 var(--garden-serif);
+  font: var(--garden-title-weight) clamp(1.55rem, 3vw, 2.25rem)/1.2 var(--garden-title);
 }
 
 .section-heading p {
@@ -176,7 +178,7 @@
   border-left: 2px solid var(--garden-copper);
   background: color-mix(in srgb, var(--garden-sheet) 75%, transparent);
   color: var(--garden-ink);
-  font-family: var(--garden-serif);
+  font-family: var(--garden-prose);
   font-size: 0.9rem;
   line-height: 1.8;
 }
@@ -453,7 +455,7 @@
   background: var(--garden-copper);
   writing-mode: vertical-rl;
   letter-spacing: 2px;
-  font: 700 14px/1.05 var(--garden-serif);
+  font: 700 14px/1.05 var(--garden-title);
   transform: rotate(3deg);
 }
 .garden-section {
@@ -469,7 +471,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  font: 700 20px/1.5 var(--garden-serif);
+  font: var(--garden-title-weight) 20px/1.5 var(--garden-title);
   letter-spacing: .04em;
 }
 .garden-section h2::before, .home-switch nav [aria-current]::before {
@@ -491,7 +493,7 @@
   text-decoration: none;
 }
 .collection-icon { flex-shrink: 0; color: var(--garden-copper); }
-.collection-card strong { font: 700 18px/1.6 var(--garden-serif); letter-spacing: .09em; }
+.collection-card strong { font: var(--garden-title-weight) 18px/1.6 var(--garden-title); letter-spacing: .09em; }
 .collection-card small { margin-left: auto; font: 13px var(--garden-sans); color: var(--garden-muted); }
 .collection-card > span { font-size: 15px; color: var(--garden-faint); }
 .md-typeset .collection-card:hover { color: var(--garden-copper); }
@@ -515,7 +517,7 @@
 }
 .garden-heading > div { width: 60%; }
 .garden-heading > div > span { color: var(--garden-copper); font: 14px/1.6 var(--garden-sans); letter-spacing: .09em; }
-.garden-heading h1 { margin: 10px 0 10px; font: 700 clamp(36px, 3.65vw, 52px)/1.34 var(--garden-serif); letter-spacing: .07em; }
+.garden-heading h1 { margin: 10px 0 10px; font: var(--garden-title-weight) clamp(36px, 3.65vw, 52px)/1.34 var(--garden-title); letter-spacing: .07em; }
 .garden-heading p { margin: 0; max-width: 33em; color: var(--garden-muted); font: 18px/1.9 var(--garden-kai); }
 .garden-heading::after {
   content: "";

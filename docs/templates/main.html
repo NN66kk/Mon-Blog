@@ -5,6 +5,7 @@
 {% set page_type = page.blog_page_type|default("page", true) if page else "page" %}
 
 {% block fonts %}
+  <link rel="stylesheet" href="{{ 'assets/fonts/noto-sans-sc/display.css'|url }}">
   <link rel="stylesheet" href="{{ 'assets/fonts/lxgw-wenkai/display.css'|url }}">
 {% endblock %}
 

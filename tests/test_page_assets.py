@@ -47,6 +47,26 @@ class PageAssetsTests(unittest.TestCase):
                 with self.assertRaises(PluginError):
                     page_assets.defer_search(source, installed)
 
+    def test_heading_font_uses_local_woff2_subsets_with_license(self):
+        folder = ROOT / "docs/assets/fonts/noto-sans-sc"
+        css = (folder / "display.css").read_text(encoding="utf-8")
+        self.assertIn("noto-sans-sc/display.css", (ROOT / "docs/templates/main.html").read_text())
+        faces = re.findall(r"@font-face\s*\{[^{}]+\}", css)
+        self.assertGreater(len(faces), 1)
+        files = set()
+        for face in faces:
+            self.assertIn("unicode-range:", face)
+            self.assertIn("font-display: swap", face)
+            filename = re.search(r'url\("\./([\w-]+\.woff2)"\)', face).group(1)
+            with (folder / filename).open("rb") as font:
+                self.assertEqual(font.read(4), b"wOF2")
+            files.add(filename)
+        self.assertEqual(files, {p.name for p in folder.glob("*.woff2")})
+        for family in ("noto-sans-sc", "lxgw-wenkai"):
+            license_text = (folder.parent / family / "OFL.txt").read_text(encoding="utf-8")
+            self.assertIn("Copyright", license_text)
+            self.assertIn("SIL Open Font License, Version 1.1", license_text)
+
     def test_fonts_keep_every_regular_subset_and_skip_other_faces(self):
         folder = ROOT / "docs" / page_assets.FONT_DIR
         original = (folder / "style.css").read_text(encoding="utf-8")

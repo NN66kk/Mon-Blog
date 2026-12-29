@@ -28,11 +28,12 @@
   gap: 12px;
   min-height: 44px;
   color: var(--garden-ink);
-  font: 700 22px/1 var(--garden-serif);
+  font: var(--garden-title-weight) 22px/1 var(--garden-title);
   letter-spacing: .045em;
   text-decoration: none;
   white-space: nowrap;
 }
+.site-brand strong { font-weight: inherit; }
 .site-brand__mark { width: 44px; height: 40px; }
 [data-md-color-scheme="slate"] .site-brand__mark { color: var(--garden-copper); }
 .site-header__nav {
@@ -144,7 +145,7 @@
 .site-mobile-nav__sheet > header h2 {
   margin-top: 0.35rem;
   color: var(--garden-ink);
-  font: 700 1.25rem/1.3 var(--garden-serif);
+  font: 700 1.25rem/1.3 var(--garden-title);
 }
 
 .site-mobile-nav__sheet > header button {
@@ -182,12 +183,12 @@
 
 .site-mobile-nav__sheet nav a > span {
   color: var(--garden-copper);
-  font: 700 var(--garden-sm)/1 var(--garden-serif);
+  font: 700 var(--garden-sm)/1 var(--garden-title);
   text-align: center;
 }
 
 .site-mobile-nav__sheet nav a strong {
-  font: 700 var(--garden-body)/1.3 var(--garden-serif);
+  font: 700 var(--garden-body)/1.3 var(--garden-title);
 }
 
 .site-mobile-nav__sheet nav a small {
@@ -287,7 +288,7 @@ body.site-menu-open {
 .garden-search__heading h2 {
   margin: 0.4rem 0 0;
   color: var(--garden-ink);
-  font: 600 clamp(21px, 2.5vw, 27px)/1.4 var(--garden-serif);
+  font: 600 clamp(21px, 2.5vw, 27px)/1.4 var(--garden-title);
 }
 
 .garden-search__heading p {
@@ -537,7 +538,7 @@ body.site-menu-open {
 .garden-search__recent-link strong {
   display: block;
   margin-top: 0.25rem;
-  font: 600 16px/1.55 var(--garden-serif);
+  font: 600 16px/1.55 var(--garden-title);
 }
 
 .garden-search__recent-link:hover strong,
@@ -611,7 +612,7 @@ body.site-menu-open {
   padding: 0;
   border: 0;
   color: var(--garden-ink);
-  font: 650 18px/1.55 var(--garden-serif);
+  font: 650 18px/1.55 var(--garden-title);
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
@@ -746,7 +747,7 @@ body:not(.layout-article) .md-sidebar--secondary { display: none !important; }
 
 .garden-colophon { width: var(--garden-page-width); margin: 4rem auto 0; color: var(--garden-muted); }
 .garden-colophon__inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.6rem 0 2rem; border-top: 1px solid var(--garden-border-strong); }
-.garden-colophon strong { display: block; color: var(--garden-ink); font: 600 0.95rem/1.6 var(--garden-serif); }
+.garden-colophon strong { display: block; color: var(--garden-ink); font: 600 0.95rem/1.6 var(--garden-title); }
 .garden-colophon p { margin: 0.35rem 0 0; font-size: 12px; }
 .garden-colophon nav { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 25px); }
 .garden-colophon a { display: inline-flex; align-items: center; min-height: 44px; color: var(--garden-muted); font-size: 13px; }

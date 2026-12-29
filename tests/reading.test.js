@@ -59,9 +59,9 @@ test("guide deep links open one panel and retain native modified clicks", () => 
   assert.equal(panels[1].hidden, false);
 });
 
-function openArticle({memory = true, tracked = true, fragment = "", initialY = 0} = {}) {
+function openArticle({memory = true, tracked = true, fragment = "", initialY = 0, font} = {}) {
   const location = new URL("https://example.test/blog/note/" + fragment);
-  const saved = new Map([["mon:/blog/settings", JSON.stringify({memory})]]);
+  const saved = new Map([["mon:/blog/settings", JSON.stringify({memory, font})]]);
   const window = new EventTarget();
   const document = new EventTarget();
   const nodes = new Map();
@@ -77,6 +77,9 @@ function openArticle({memory = true, tracked = true, fragment = "", initialY = 0
   node(".site-brand").href = "https://example.test/blog/";
   node(".site-header").offsetHeight = 64;
   node(".post-header-title").textContent = "测试文章";
+  const fontGroup = node("[data-option=font]");
+  fontGroup.dataset.option = "font";
+  node("#reader-options").querySelectorAll = selector => selector === "[data-option]" ? [fontGroup] : [];
   const body = node("[data-post-body]");
   let y = initialY;
   body.getBoundingClientRect = () => ({top: 180 - y, bottom: 2180 - y, height: 2000});
@@ -88,12 +91,24 @@ function openArticle({memory = true, tracked = true, fragment = "", initialY = 0
     localStorage: { getItem: key => saved.get(key) ?? null, setItem: (k,v) => saved.set(k,v) }});
   return {
     read: () => JSON.parse(saved.get("mon:/blog/reading") || "[]"),
+    font: () => node(".md-content__inner").dataset.font,
+    reset: () => node("[data-reader-reset]").dispatchEvent(new Event("click")),
     scroll(value) { y = value; window.dispatchEvent(new Event("scroll")); },
     flush: () => window.dispatchEvent(new Event("pagehide")),
     clear: () => node("[data-clear-history]").dispatchEvent(new Event("click")),
     location,
   };
 }
+
+test("default and reset select WenKai while saved fonts survive page load", () => {
+  assert.equal(openArticle().font(), "wenkai");
+  for (const font of ["song", "sans"]) {
+    const page = openArticle({font});
+    assert.equal(page.font(), font);
+    page.reset();
+    assert.equal(page.font(), "wenkai");
+  }
+});
 
 test("record an initial TOC jump even when it precedes the first scroll event", () => {
   const page = openArticle({fragment: "#chapter", initialY: 950});

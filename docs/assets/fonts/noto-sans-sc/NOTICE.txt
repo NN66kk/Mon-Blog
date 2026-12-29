@@ -1,0 +1,17 @@
+Noto Sans SC 2.004
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+SIL Open Font License 1.1, reproduced in OFL.txt.
+
+Upstream Google Fonts file
+https://github.com/google/fonts/blob/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf
+SHA-256 a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da
+
+Local web edition for Mon's Digital Garden. FontTools 4.63.0 was used to
+subset and compress the variable font as WOFF2, retaining the weight axis
+and copyright and license records. No letterforms were redesigned.
+
+The unicode-range declarations in display.css specify the input code points
+for each subset. common.woff2 covers site labels, post titles, common heading
+characters and punctuation. headings.woff2 contains other heading characters.
+The remaining characters are grouped by code point in blocks of up to 1024,
+so a new post can use the complete character set without a font rebuild.

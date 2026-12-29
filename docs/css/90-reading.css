@@ -1,8 +1,8 @@
 /* Reading preferences stay scoped to the article and never restyle code. */
 .md-content__inner--article[data-width=narrow] { --post-measure: 32rem; }
 .md-content__inner--article[data-width=wide] { --post-measure: 48rem; }
-[data-font=sans] .post-body { --garden-serif: var(--garden-sans); }
-[data-font=wenkai] .post-body { --garden-serif: var(--garden-kai); }
+[data-font=sans] .post-body { --garden-prose: var(--garden-sans); }
+[data-font=song] .post-body { --garden-prose: var(--garden-serif); }
 [data-size=small] .post-body { font-size: 16px; }
 [data-size=large] .post-body { font-size: 21px; }
 [data-spacing=tight] .post-body { line-height: 1.65; }
@@ -30,7 +30,7 @@
 #reader-options::backdrop { background: var(--garden-overlay); backdrop-filter: blur(4px); }
 #reader-options form { padding: .8rem 1rem 1rem; }
 #reader-options :is(header,footer,.reader-actions) { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
-#reader-options h2 { margin: 0; border: none; padding: 0; font: 600 1.1rem/1.4 var(--garden-serif); }
+#reader-options h2 { margin: 0; border: none; padding: 0; font: 600 1.1rem/1.4 var(--garden-title); }
 #reader-options fieldset { min-width: 0; border: 0; margin: .65rem 0; padding: 0; display: flex; gap: .25rem; }
 #reader-options legend { padding: 0; margin: 0 0 .25rem; font: 13px/1.45 var(--garden-sans); color: var(--garden-muted); }
 #reader-options fieldset button { flex: 1; border: var(--garden-line); padding-inline: .15rem; }

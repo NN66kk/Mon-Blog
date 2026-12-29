@@ -5,22 +5,11 @@
 
   <div class="about-page" data-page-layout="about">
     <div class="about-layout">
-      <div class="about-portrait" aria-hidden="true">
-        <div></div>
-        <span>北京　/　Mon</span>
-      </div>
-      <div>
-        <h1{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>你好，我是 Mon<span>。</span></h1>
+      <section class="about-intro">
+        <h1{% if page.blog_title_id %} id="{{ page.blog_title_id|e }}" tabindex="-1"{% endif %}>我是 Mon<span>。</span></h1>
         <div class="about-body post-body">{{ body_html|safe }}</div>
-        <nav class="about-index" aria-label="继续了解我">
-          <ul>
-            <li><a href="{{ 'projects/'|url }}">看看我的工具 ↗</a></li>
-            {% for guide in blog.guides if guide.id == 'guide-trails' %}
-              <li><a href="{{ ('topics/#' ~ guide.id)|url|e }}">看看我走过的山路 ↗</a></li>
-            {% endfor %}
-          </ul>
-        </nav>
-      </div>
+      </section>
+      <div class="about-landscape" aria-hidden="true"></div>
     </div>
 
     <section class="about-paths" aria-labelledby="about-paths-title">

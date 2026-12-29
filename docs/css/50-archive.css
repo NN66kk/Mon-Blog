@@ -6,7 +6,7 @@
 }
 .archive-filters { gap: clamp(18px, 3.4vw, 52px); padding-block: 17px 14px; }
 .archive-filters button { gap: 9px; min-height: 44px; color: var(--garden-muted); }
-.archive-filters strong { font: 600 18px/1.55 var(--garden-serif); letter-spacing: .03em; }
+.archive-filters strong { font: 600 18px/1.55 var(--garden-title); letter-spacing: .03em; }
 .archive-filters small { font-size: 13px; font-variant-numeric: tabular-nums; }
 .archive-filters .is-active, .garden-archive button:hover { color: var(--garden-copper); }
 .archive-filters .is-active strong { text-decoration: underline; text-underline-offset: 7px; }
@@ -103,7 +103,7 @@
 .archive-card time { color: var(--garden-muted); font: 14px/1.6 Georgia, serif; font-variant-numeric: tabular-nums lining-nums; }
 .archive-card b { font-weight: 400; }
 .archive-card__copy { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: baseline; gap: 6px 18px; }
-.archive-card__copy h3 { margin: 0; grid-column: 2; font: 700 19px/1.6 var(--garden-serif); }
+.archive-card__copy h3 { margin: 0; grid-column: 2; font: var(--garden-title-weight) 19px/1.6 var(--garden-title); }
 .archive-card__copy p, .archive-card__category {
   margin: 0;
   color: var(--garden-muted);

@@ -16,15 +16,15 @@
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  font: 500 18px/1.6 var(--garden-serif);
+  font: var(--garden-title-weight) 18px/1.6 var(--garden-title);
   letter-spacing: .04em;
   color: var(--garden-muted);
   text-decoration: none;
 }
-.home-switch nav a[aria-current] { color: var(--garden-ink); font-weight: 700; font-size: 23px; }
+.home-switch nav a[aria-current] { color: var(--garden-ink); font-size: 23px; }
 .home-switch nav a[aria-current]::before { margin-bottom: 0; }
 .home-guide, .home-revised { display: block; border-bottom: var(--garden-line); padding: 1.1rem 0; }
-.home-guide h3, .home-revised h3 { margin: 0; font: 600 1.08rem/1.55 var(--garden-serif); }
+.home-guide h3, .home-revised h3 { margin: 0; font: var(--garden-title-weight) 1.08rem/1.55 var(--garden-title); }
 .home-guide a, .home-revised { text-decoration: none !important; }
 .home-guide > a:first-child span, .home-revised time, .home-revised span {
   color: var(--garden-muted); font: 12px/1.8 var(--garden-sans); white-space: nowrap;
@@ -32,7 +32,7 @@
 .home-guide p { margin: .3rem 0; font: 14px/1.8 var(--garden-sans); color: var(--garden-muted); }
 .home-guide .guide-note {
   display: flex; align-items: center; gap: .5rem; justify-content: space-between;
-  font: 500 .85rem/1.65 var(--garden-serif); padding: .3rem 0; min-height: 44px;
+  font: 500 .85rem/1.65 var(--garden-title); padding: .3rem 0; min-height: 44px;
 }
 .home-revised h3 { margin: .15rem 0; }
 .home-revised:hover h3, .home-guide a:hover, .home-switch nav a:hover { color: var(--garden-copper); }
@@ -49,8 +49,8 @@
   border-bottom: var(--garden-line);
 }
 .project-entry > span { color: var(--garden-copper); font: italic 24px/1.65 Georgia, serif; }
-.project-entry h2 { margin: 0; padding: 0; border: 0; font: 700 27px/1.5 var(--garden-serif); }
-.project-entry p { margin: 14px 0 0; font: 17px/1.88 var(--garden-serif); overflow-wrap: anywhere; }
+.project-entry h2 { margin: 0; padding: 0; border: 0; font: var(--garden-title-weight) 27px/1.5 var(--garden-title); }
+.project-entry p { margin: 14px 0 0; font: 17px/1.88 var(--garden-prose); overflow-wrap: anywhere; }
 .project-entry h2 + p { margin-top: 4px; }
 .project-entry h2 + p strong { color: var(--garden-copper); font: 14px/1.6 var(--garden-sans); }
 .project-entry p a { display: inline-block; padding-block: 8px; font: 14px/1.75 var(--garden-sans); text-decoration: underline; text-underline-offset: 5px; }

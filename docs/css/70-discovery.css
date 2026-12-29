@@ -32,7 +32,7 @@
 }
 .guide-browser nav a:hover { color: var(--garden-copper); }
 .guide-browser nav a[aria-current] { color: var(--garden-copper); background: var(--garden-moss-soft); }
-.guide-browser nav strong { font: 700 18px/1.75 var(--garden-serif); letter-spacing: .025em; }
+.guide-browser nav strong { font: 700 18px/1.75 var(--garden-title); letter-spacing: .025em; }
 .guide-browser nav span { flex: none; white-space: nowrap; }
 .guide-browser nav span:first-child, .reading-guide li::marker { font: italic 19px Georgia, serif; }
 .guide-browser nav span:last-child { margin-left: auto; opacity: 0; }
@@ -47,7 +47,7 @@
   min-height: 56px;
   padding: 10px 0 10px 6px;
   color: var(--garden-ink);
-  font: 600 17px/1.65 var(--garden-serif);
+  font: 600 17px/1.65 var(--garden-title);
   text-decoration: none;
 }
 .reading-guide li a:hover { color: var(--garden-copper); }
@@ -58,7 +58,7 @@
 .topics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 7%; align-items: start; }
 .topic-group { min-width: 0; padding-block: 14px; border-top: var(--garden-line); }
 .topic-group > header { display: flex; align-items: baseline; justify-content: space-between; gap: .7rem; }
-.topic-group h3 { margin: 0; overflow-wrap: anywhere; font: 700 22px/1.55 var(--garden-serif); }
+.topic-group h3 { margin: 0; overflow-wrap: anywhere; font: var(--garden-title-weight) 22px/1.55 var(--garden-title); }
 .topic-group:target, .exam-row:target, .single-topics a:target {
   border-color: var(--garden-copper);
   background: var(--garden-moss-soft);
@@ -80,7 +80,7 @@
   display: inline-block;
   min-height: 44px;
   padding: .35rem 0;
-  font: 17px/1.7 var(--garden-serif);
+  font: 17px/1.7 var(--garden-title);
   color: var(--garden-ink);
   text-decoration: none;
 }
@@ -96,7 +96,7 @@
   padding: .65rem .2rem;
   border-bottom: var(--garden-line);
   overflow-wrap: anywhere;
-  font: .82rem/1.55 var(--garden-serif);
+  font: .82rem/1.55 var(--garden-title);
 }
 .single-topics small { color: var(--garden-muted); font: var(--garden-sm)/1.55 var(--garden-sans); }
 .exam-index { margin-bottom: 1.4rem; }
