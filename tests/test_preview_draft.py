@@ -9,12 +9,13 @@ from unittest.mock import Mock, patch
 import zipfile
 
 from scripts.preview_draft import (
-    PreviewHandler, prepare_snapshot, read_bundle, target_path,
+    PreviewHandler, prepare_snapshot, read_bundle, stage_preview_renderers, target_path,
 )
 
 
 ID = "12345678-1234-1234-1234-123456789abc"
 IMAGE = "87654321-4321-4321-4321-cba987654321.png"
+PNG = b"\x89PNG\r\n\x1a\npng-data"
 
 
 class DraftPreviewTests(unittest.TestCase):
@@ -53,9 +54,28 @@ class DraftPreviewTests(unittest.TestCase):
         self.draft["body"] += f"\n![上传图](/api/media/{IMAGE})"
         with self.assertRaisesRegex(ValueError, "缺少私有图片"):
             read_bundle(self.bundle())
-        draft, images = read_bundle(self.bundle(entries=[(f"assets/{IMAGE}", b"png-data")]))
-        self.assertEqual(images, {IMAGE: b"png-data"})
+        draft, images = read_bundle(self.bundle(entries=[(f"assets/{IMAGE}", PNG)]))
+        self.assertEqual(images, {IMAGE: PNG})
         self.assertIn("/api/media/", draft["body"])
+
+    def test_only_inflates_required_files_and_rejects_corrupt_selected_images(self):
+        path = self.bundle(entries=[("assets/unrelated.png", b"not used")])
+        with patch.object(zipfile.ZipFile, "read", autospec=True, side_effect=zipfile.ZipFile.read) as read:
+            read_bundle(path)
+        self.assertEqual([call.args[1].filename for call in read.call_args_list], ["manifest.json"])
+        self.draft["body"] += f"\n![上传图](/api/media/{IMAGE})"
+        with self.assertRaisesRegex(ValueError, "内容与格式不符"):
+            read_bundle(self.bundle(entries=[(f"assets/{IMAGE}", b"<html>sign in</html>")]))
+
+    def test_rejects_boolean_version_and_text_over_combined_utf8_limit(self):
+        path = self.root / "bad-version.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("manifest.json", json.dumps({"version": True, "drafts": [self.draft]}))
+        with self.assertRaisesRegex(ValueError, "版本"):
+            read_bundle(path)
+        self.draft["body"] = "中" * 700000
+        with self.assertRaisesRegex(ValueError, "2 MiB"):
+            read_bundle(self.bundle())
 
     def test_archive_paths_never_escape_and_symlinks_are_rejected(self):
         for name in ("../escape", "/absolute", "a\\b", "assets/./x"):
@@ -98,6 +118,34 @@ class DraftPreviewTests(unittest.TestCase):
         self.assertEqual((copied / f"assets/_draft-preview/{ID}/{IMAGE}").read_bytes(), b"new-image")
         self.assertTrue((copied / "B-Notes/.meta.yml").exists())
         self.assertFalse((copied / ".hidden-cache").exists())
+
+    def test_local_diagrams_and_math_use_only_distribution_assets_in_snapshot(self):
+        docs = self.root / "temporary-docs"
+        packages = self.root / "publisher/node_modules"
+        mermaid = SimpleNamespace(path="javascripts/mermaid.js")
+        config = SimpleNamespace(extra_javascript=["javascripts/mathjax.js", mermaid], extra_css=[])
+        stage_preview_renderers(config, self.root, docs)
+        self.assertEqual(config.extra_javascript[0], "javascripts/mathjax.js")
+        self.assertEqual(mermaid.path, "javascripts/mermaid.js")
+        self.assertFalse(docs.exists())
+
+        for path in ["mermaid/dist/mermaid.esm.min.mjs", "mermaid/dist/chunks/mermaid.esm.min/flow.mjs",
+                     "mermaid/dist/chunks/mermaid.esm.min/flow.mjs.map", "mermaid/LICENSE",
+                     "katex/dist/katex.mjs", "katex/dist/katex.min.css", "katex/dist/fonts/KaTeX_Main.woff2"]:
+            source = packages / path
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(path, encoding="utf-8")
+        stage_preview_renderers(config, self.root, docs)
+        self.assertEqual(config.extra_javascript[0], "javascripts/preview-math.js")
+        self.assertEqual(config.extra_css, ["assets/preview/katex/katex.min.css"])
+        self.assertEqual(mermaid.path, "javascripts/mermaid.js?local")
+        assets = docs / "assets/preview"
+        self.assertTrue((assets / "mermaid/LICENSE.txt").is_file())
+        self.assertTrue((assets / "mermaid/chunks/mermaid.esm.min/flow.mjs").is_file())
+        self.assertFalse(list(assets.rglob("*.map")))
+        self.assertTrue((assets / "katex/fonts/KaTeX_Main.woff2").is_file())
+        self.assertIn("katex.render", (docs / config.extra_javascript[0]).read_text())
+        self.assertFalse((self.root / "docs").exists())
 
     def test_preview_server_rejects_foreign_hosts_and_serves_only_base_path(self):
         handler = PreviewHandler.__new__(PreviewHandler)

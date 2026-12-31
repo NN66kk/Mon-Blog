@@ -53,6 +53,7 @@ class GardenThemeTests(unittest.TestCase):
                 "- css/00-tokens.css",
                 "- css/10-shell.css",
                 "- css/20-components.css",
+                "- assets/diagrams/mermaid.css",
                 "- css/30-article.css",
                 "- css/40-home.css",
                 "- css/50-archive.css",
@@ -63,6 +64,8 @@ class GardenThemeTests(unittest.TestCase):
             ],
         )
         self.assertNotIn("css/garden-v2.css", config)
+        self.assertNotIn("@import", read_project_file("docs/css/30-article.css"))
+        self.assertIn("opacity: 1", css_rule_body(read_project_file("docs/css/20-components.css"), ".md-typeset small"))
         self.assertIn("- javascripts/site-ui.js", config)
         self.assertIn("- content.code.copy", config)
         self.assertIn("- pymdownx.highlight:", config)

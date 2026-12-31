@@ -1,53 +1,54 @@
-import { isMap, parseDocument } from 'yaml';
-import { REPO } from './content';
+import { parseMetadata, REPO, splitFrontMatter } from './content';
 
 export function metadataDocument(source: string) {
-  const document = parseDocument(source.trim() ? source : '{}');
-  if (document.errors.length || !isMap(document.contents)) {
-    throw new Error('文章信息必须是 YAML 对象，请使用“字段: 内容”的格式。');
-  }
-  // Catch invalid or excessive aliases before the document reaches form controls.
-  try {
-    document.toJSON();
-  } catch {
-    throw new Error('文章信息中的 YAML 引用无效，请先修正。');
-  }
-  return document;
+  return parseMetadata(source).document;
 }
 
-export function metadataProblem(source: string) {
+export function inspectMetadata(source: string) {
+  let data: Record<string, unknown> = {};
+  let problem = '';
   try {
-    const data = metadataDocument(source).toJSON();
+    data = parseMetadata(source).data;
     if (data.title != null && typeof data.title !== 'string')
-      return 'title 请填写文字；纯数字标题请加引号。';
-    return '';
+      problem = 'title 请填写文字；纯数字标题请加引号。';
   } catch (error) {
-    return (error as Error).message;
+    problem = (error as Error).message;
   }
-}
-
-export function metadataFields(source: string) {
-  try {
-    const data = metadataDocument(source).toJSON();
-    const dateField =
-      ['date', 'cdate', 'published_at'].find((field) =>
-        Object.hasOwn(data, field),
-      ) || 'date';
-    return {
+  const dates = ['published_at', 'cdate', 'date'];
+  const dateField =
+    dates.find((field) => data[field]) ||
+    dates.find((field) => Object.hasOwn(data, field)) ||
+    'date';
+  return {
+    data,
+    problem,
+    fields: {
       title: fieldText(data.title),
       series: fieldText(data.series),
       seriesOrder: fieldText(data.series_order),
       date: fieldText(data[dateField]),
       dateField,
-    };
-  } catch {
-    return { title: '', series: '', seriesOrder: '', date: '', dateField: 'date' };
-  }
+    },
+    metadata: {
+      tags: Array.isArray(data.tags)
+        ? data.tags.map(fieldText).filter(Boolean).join('，')
+        : fieldText(data.tags),
+      description: fieldText(data.description),
+    },
+  };
+}
+
+export function metadataProblem(source: string) {
+  return inspectMetadata(source).problem;
+}
+
+export function metadataFields(source: string) {
+  return inspectMetadata(source).fields;
 }
 
 export function normalizeYamlInput(source: string) {
-  const match = source.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\s*$/);
-  return match ? match[1] + '\n' : source;
+  const front = splitFrontMatter(source);
+  return front && !front.body.trim() ? front.metadata + '\n' : source;
 }
 
 export function updateMetadata(source: string, field: string, value: string) {
@@ -65,17 +66,7 @@ function fieldText(value: unknown): string {
 }
 
 export function editorMetadata(source: string) {
-  try {
-    const data = metadataDocument(source).toJSON();
-    return {
-      tags: Array.isArray(data.tags)
-        ? data.tags.map(fieldText).filter(Boolean).join('，')
-        : fieldText(data.tags),
-      description: fieldText(data.description),
-    };
-  } catch {
-    return { tags: '', description: '' };
-  }
+  return inspectMetadata(source).metadata;
 }
 
 export function exportMarkdown(draft: {

@@ -79,6 +79,7 @@ function findCurrentTocLink(
 
 function normalizeTocSearchText(value) {
   return String(value || "")
+    .normalize("NFKC")
     .trim()
     .replace(/\s+/g, " ")
     .toLocaleLowerCase();
@@ -274,15 +275,16 @@ function initializeArticleToc(root = document) {
     delete widget.dataset.open;
     closeSearch();
     button.setAttribute("aria-expanded", "false");
-    sheet.setAttribute("aria-hidden", "true");
     sheet.inert = true;
     document.body.classList.remove("article-toc-open");
 
     if (restoreFocus) {
-      button.focus();
+      button.focus({ preventScroll: true });
     }
+    sheet.setAttribute("aria-hidden", "true");
   }
 
+  widget.addEventListener("garden-dismiss", () => closeToc(false));
   button.addEventListener("click", openToc);
   searchToggle.addEventListener("click", toggleSearch);
   searchInput.addEventListener("input", updateSearchResults);
@@ -321,8 +323,9 @@ function initializeArticleToc(root = document) {
       return;
     }
 
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.isComposing) {
       event.preventDefault();
+      event.stopPropagation();
 
       if (widget.dataset.searchOpen === "true") {
         closeSearch(true);

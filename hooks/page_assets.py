@@ -40,7 +40,7 @@ def defer_search(bundle, installed_version):
 def asset_url(files, path):
     """Let returning visitors load the CSS and scripts paired with the new HTML."""
     source = re.sub(r"\?v=[0-9a-f]{12}$", "", path)
-    if not source.startswith(("css/", "javascripts/")) or "?" in source:
+    if not source.startswith(("css/", "javascripts/", "assets/diagrams/")) or "?" in source:
         return path
     file = files.get_file_from_path(source)
     if file is None:
@@ -69,5 +69,8 @@ def on_files(files, config):
 
 
 def on_serve(server, config, builder):
+    # Browsers request many Chinese font subsets in parallel. MkDocs calls
+    # this hook before listen(), while the default backlog is still only 5.
+    server.request_queue_size = max(server.request_queue_size, 128)
     server.watch(str(SEARCH_GATE))
     return server

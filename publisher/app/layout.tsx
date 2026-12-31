@@ -15,6 +15,8 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <head>
+        {/* Keep the public unicode-range subsets out of the app bundle. */}
+        {/* oxlint-disable-next-line nextjs/no-css-tags */}
         <link rel="stylesheet" href="/fonts/lxgw-wenkai/style.css" />
       </head>
       <body>{children}</body>

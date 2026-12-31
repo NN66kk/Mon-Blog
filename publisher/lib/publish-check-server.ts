@@ -1,5 +1,10 @@
 import { BLOG, CONTENT_RULES, REPO, splitMarkdown } from './content';
-import type { GitCall } from './github';
+import {
+  gitObject,
+  readRepositoryTree,
+  type GitCall,
+  type GitFile,
+} from './github';
 import { managedPath } from './management';
 import type { DraftRecord } from './draft-store';
 import {
@@ -11,7 +16,6 @@ import {
   type Reference,
 } from './publish-check';
 
-type TreeItem = { type: string; path: string; sha: string };
 type SeriesEntry = {
   path: string;
   series: string;
@@ -150,7 +154,9 @@ async function checkSeries(
     // Bound requests for old/incomplete indexes. If we cannot prove a
     // duplicate, report partial coverage instead of blocking publication.
     const matchesCurrent = async (key: string) => {
-      const blob = await call(`/repos/${REPO}/git/blobs/${files.get(key)}`);
+      const blob = gitObject<GitFile>(
+        await call(`/repos/${REPO}/git/blobs/${files.get(key)}`),
+      );
       if (blob.encoding !== 'base64' || !blob.content || blob.size > 1000000)
         throw new Error();
       const { data } = splitMarkdown(
@@ -201,10 +207,9 @@ export async function checkRemoteDraft(
   const { report, names, references } = local;
   let files: Files;
   try {
-    const tree = await call(`/repos/${REPO}/git/trees/main?recursive=1`);
-    if (tree.truncated || !Array.isArray(tree.tree)) throw new Error();
+    const tree = await readRepositoryTree(call);
     files = new Map(
-      (tree.tree as TreeItem[])
+      tree
         .filter((item) => item.type === 'blob')
         .map((item) => [item.path, item.sha]),
     );

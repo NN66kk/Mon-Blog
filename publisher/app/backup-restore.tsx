@@ -10,27 +10,51 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { COLLECTIONS } from '@/lib/content';
+import { errorMessage, responseObject } from '@/lib/client-api';
+import { COLLECTIONS, validCollection } from '@/lib/content';
+import { UUID } from '@/lib/management';
 import { MAX_BACKUP_BYTES } from '@/lib/backup';
 import type { BackupPreview } from '@/lib/backup-restore';
 
 async function sendBackup<T>(
-  path: string,
+  path: 'preview' | 'restore',
   file: File,
   headers: Record<string, string> = {},
 ): Promise<T> {
   const response = await fetch(`/api/backup/${path}`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/zip', ...headers },
     body: file,
   });
-  const data = (await response
-    .json()
-    .catch(() => ({ error: '恢复服务暂时无法响应，请稍后重试。' }))) as T & {
-    error?: string;
-  };
-  if (!response.ok) throw new Error(data.error || '备份处理未完成。');
-  return data;
+  const data = await responseObject(response);
+  if (
+    !Array.isArray(data.drafts) ||
+    !data.drafts.length ||
+    !Number.isSafeInteger(data.image_count) ||
+    Number(data.image_count) < 0 ||
+    data.drafts.some(
+      (row) =>
+        !row ||
+        typeof row.title !== 'string' ||
+        (path === 'preview'
+          ? !validCollection(row.collection) ||
+            typeof row.was_trashed !== 'boolean'
+          : typeof row.id !== 'string' || !UUID.test(row.id)),
+    ) ||
+    (path === 'preview' &&
+      (typeof data.restore_id !== 'string' ||
+        !UUID.test(data.restore_id) ||
+        typeof data.sha256 !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(data.sha256) ||
+        typeof data.exported_at !== 'string' ||
+        !Number.isFinite(Date.parse(data.exported_at)) ||
+        data.bytes !== file.size ||
+        data.trashed_count !==
+          data.drafts.filter((row) => row.was_trashed).length))
+  )
+    throw new Error('未收到完整的备份处理结果，请重试。');
+  return data as T;
 }
 
 export default function BackupRestore({
@@ -64,7 +88,7 @@ export default function BackupRestore({
         preview: await sendBackup<BackupPreview>('preview', file),
       });
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -81,13 +105,24 @@ export default function BackupRestore({
         'x-backup-sha256': selected.preview.sha256,
         'x-restore-id': selected.preview.restore_id,
       });
+      if (
+        result.drafts.length !== selected.preview.drafts.length ||
+        new Set(result.drafts.map((row) => row.id)).size !==
+          result.drafts.length ||
+        result.image_count !== selected.preview.image_count
+      )
+        throw new Error('恢复结果与预览数量不一致，请先到草稿箱核对。');
       setSelected(null);
       setNotice(
         `已恢复 ${result.drafts.length} 篇私人草稿和 ${result.image_count} 张图片。可在草稿箱继续编辑。`,
       );
-      await onRestored();
+      try {
+        await onRestored();
+      } catch {
+        setError('恢复已完成，但列表刷新失败。请刷新页面查看，无需再次恢复。');
+      }
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -124,7 +159,7 @@ export default function BackupRestore({
             if (file) void inspect(file);
           }}
         />
-        {notice && <p role="status">{notice}</p>}
+        {notice && <output className="block">{notice}</output>}
         {error && !selected && (
           <p role="alert" className="manager-warning">
             {error}

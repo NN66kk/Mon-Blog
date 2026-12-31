@@ -7,6 +7,13 @@ import json
 from pathlib import Path
 import sys
 
+try:
+    import yaml
+except ModuleNotFoundError:
+    if __name__ != "__main__":
+        raise
+    raise SystemExit("需要项目依赖 PyYAML。请使用 .venv/bin/python scripts/sync_shared.py 并保留原参数。") from None
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -16,6 +23,14 @@ from shared.content_contract import load_contract
 def generated_files(root=ROOT):
     contract = load_contract(root / "shared/blog.json")
     yield root / "publisher/lib/blog-contract.json", (json.dumps(contract, ensure_ascii=False, indent=2) + "\n").encode()
+    # Include only the editorial fallback names; the article always wins
+    # when an author has provided a title or a heading.
+    curation = yaml.safe_load((root / "hooks/reading_paths.yml").read_text(encoding="utf-8"))
+    titles = {
+        "docs/" + path: info["title"] for path, info in curation["supplements"].items()
+        if info.get("title")
+    }
+    yield root / "publisher/lib/legacy-titles.json", (json.dumps(titles, ensure_ascii=False, indent=2) + "\n").encode()
     yield root / "publisher/tests/fixtures/path-cases.json", (root / "shared/path-cases.json").read_bytes()
     for name in ("mermaid-theme.mjs", "mermaid-renderer.mjs", "mermaid.css"):
         yield root / "publisher/public/diagrams" / name, (root / "shared/diagrams" / name).read_bytes()
@@ -36,7 +51,7 @@ def main(argv=None):
             else:
                 stale.append(str(path.relative_to(ROOT)))
     if stale:
-        print("Shared mirrors differ; run python scripts/sync_shared.py --write:\n" + "\n".join(stale), file=sys.stderr)
+        print("Shared mirrors differ; run .venv/bin/python scripts/sync_shared.py --write:\n" + "\n".join(stale), file=sys.stderr)
         return 1
     print("Shared rules and diagram mirrors are current.")
     return 0

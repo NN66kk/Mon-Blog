@@ -1,16 +1,31 @@
 import test from 'node:test';
+import type { DraftRecord } from '../lib/draft-store';
 import assert from 'node:assert/strict';
 
 // Intentionally restricted to the local Sites test identity. Never run against production.
-const origin = new URL(
+const target = new URL(
   process.env.PUBLISHER_TEST_URL || 'http://localhost:5173',
-).origin;
-if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname)) {
+);
+if (
+  !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
+  !['http:', 'https:'].includes(target.protocol) ||
+  target.username ||
+  target.password ||
+  target.search ||
+  target.hash
+) {
   throw new Error('Local acceptance tests must use a loopback URL.');
 }
-const login = await fetch(`${origin}/signin-with-chatgpt?return_to=/`, {
-  redirect: 'manual',
-});
+const origin = target.origin;
+function localFetch(url: string, init?: RequestInit) {
+  assert.equal(new URL(url).origin, origin);
+  return fetch(url, {
+    ...init,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(60_000),
+  });
+}
+const login = await localFetch(`${origin}/signin-with-chatgpt?return_to=/`);
 const cookie = login.headers.get('set-cookie')?.split(';')[0];
 assert.equal(login.status, 302);
 assert.ok(
@@ -31,13 +46,13 @@ const draft = {
   revision: 0,
 };
 
-test('anonymous users cannot read drafts', async () => {
-  const result = await fetch(`${origin}/api/state`);
+void test('anonymous users cannot read drafts', async () => {
+  const result = await localFetch(`${origin}/api/state`);
   assert.equal(result.status, 401);
 });
 
-test('cross-origin requests cannot save drafts', async () => {
-  const result = await fetch(`${origin}/api/drafts`, {
+void test('cross-origin requests cannot save drafts', async () => {
+  const result = await localFetch(`${origin}/api/drafts`, {
     method: 'POST',
     headers: { ...headers, Origin: 'https://other.example' },
     body: JSON.stringify(draft),
@@ -45,9 +60,9 @@ test('cross-origin requests cannot save drafts', async () => {
   assert.equal(result.status, 403);
 });
 
-test('draft revisions survive round trips and stale saves cannot overwrite new content', async () => {
+void test('draft revisions survive round trips and stale saves cannot overwrite new content', async () => {
   const save = (body: object) =>
-    fetch(`${origin}/api/drafts`, {
+    localFetch(`${origin}/api/drafts`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -65,7 +80,7 @@ test('draft revisions survive round trips and stale saves cannot overwrite new c
   const stale = await save({ ...draft, body: '不应覆盖的旧内容', revision: 1 });
   assert.equal(stale.status, 409);
   const stored = (await (
-    await fetch(`${origin}/api/drafts/${draft.id}`, { headers })
+    await localFetch(`${origin}/api/drafts/${draft.id}`, { headers })
   ).json()) as {
     body: string;
     revision: number;
@@ -78,7 +93,7 @@ test('draft revisions survive round trips and stale saves cannot overwrite new c
   assert.equal(stored.source_path, null);
 });
 
-test('numeric filenames are unique, persistent and independent of editable titles and dates', async () => {
+void test('numeric filenames are unique, persistent and independent of editable titles and dates', async () => {
   const create = async () => {
     const input = {
       ...draft,
@@ -87,20 +102,23 @@ test('numeric filenames are unique, persistent and independent of editable title
       metadata:
         'title: 真正的 YAML 标题\ndate: 2026-08-14T18:50:45+08:00\naliases: [参考]',
     };
-    const result = await fetch(`${origin}/api/drafts`, {
+    const result = await localFetch(`${origin}/api/drafts`, {
       method: 'POST',
       headers,
       body: JSON.stringify(input),
     });
     assert.equal(result.status, 200);
-    const saved = (await result.json()) as any;
+    const saved = (await result.json()) as {
+      filename: string;
+      revision: number;
+    };
     assert.match(saved.filename, /^\d{12}\.md$/);
     return { ...input, ...saved };
   };
   const samples = await Promise.all(Array.from({ length: 3 }, create));
   assert.equal(new Set(samples.map((item) => item.filename)).size, 3);
   const original = samples[0];
-  const changed = await fetch(`${origin}/api/drafts`, {
+  const changed = await localFetch(`${origin}/api/drafts`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -112,17 +130,20 @@ test('numeric filenames are unique, persistent and independent of editable title
     }),
   });
   assert.equal(changed.status, 200);
-  assert.equal(((await changed.json()) as any).filename, original.filename);
+  assert.equal(
+    ((await changed.json()) as { filename: string }).filename,
+    original.filename,
+  );
   const stored = (await (
-    await fetch(`${origin}/api/drafts/${original.id}`, { headers })
-  ).json()) as any;
+    await localFetch(`${origin}/api/drafts/${original.id}`, { headers })
+  ).json()) as DraftRecord;
   assert.equal(stored.filename, original.filename);
   assert.equal(stored.source_path, null);
   assert.match(stored.metadata, /aliases: \[参考\]/);
 });
 
-test('invalid draft data is rejected without creating an article', async () => {
-  const result = await fetch(`${origin}/api/drafts`, {
+void test('invalid draft data is rejected without creating an article', async () => {
+  const result = await localFetch(`${origin}/api/drafts`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -134,7 +155,7 @@ test('invalid draft data is rejected without creating an article', async () => {
   assert.equal(result.status, 400);
 });
 
-test('uploaded PNG bytes are private and round-trip through local R2', async () => {
+void test('uploaded PNG bytes are private and round-trip through local R2', async () => {
   const bytes = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8XsAAAAASUVORK5CYII=',
     'base64',
@@ -144,7 +165,7 @@ test('uploaded PNG bytes are private and round-trip through local R2', async () 
     'file',
     new File([bytes], 'local-acceptance.png', { type: 'image/png' }),
   );
-  const uploaded = await fetch(`${origin}/api/upload`, {
+  const uploaded = await localFetch(`${origin}/api/upload`, {
     method: 'POST',
     headers: { Cookie: cookie, Origin: origin },
     body: form,
@@ -152,21 +173,21 @@ test('uploaded PNG bytes are private and round-trip through local R2', async () 
   assert.equal(uploaded.status, 200);
   const { url } = (await uploaded.json()) as { url: string };
   assert.match(url, /^\/api\/media\/[a-f0-9-]+\.png$/);
-  const image = await fetch(`${origin}${url}`, { headers });
+  const image = await localFetch(`${origin}${url}`, { headers });
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
   assert.equal(image.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes);
-  assert.equal((await fetch(`${origin}${url}`)).status, 401);
+  assert.equal((await localFetch(`${origin}${url}`)).status, 401);
 });
 
-test('files with a spoofed image content type are rejected', async () => {
+void test('files with a spoofed image content type are rejected', async () => {
   const form = new FormData();
   form.append(
     'file',
     new File(['this is not an image'], 'fake.png', { type: 'image/png' }),
   );
-  const result = await fetch(`${origin}/api/upload`, {
+  const result = await localFetch(`${origin}/api/upload`, {
     method: 'POST',
     headers: { Cookie: cookie, Origin: origin },
     body: form,
@@ -174,7 +195,25 @@ test('files with a spoofed image content type are rejected', async () => {
   assert.equal(result.status, 400);
 });
 
-test('draft history, duplication, trash and restoration are durable and version checked', async () => {
+void test('a four-byte PNG prefix with the wrong signature is rejected before storage', async () => {
+  const form = new FormData();
+  form.set(
+    'file',
+    new File(
+      [new Uint8Array([137, 80, 78, 71, 0, 0, 0, 0, 0, 0, 0, 0])],
+      'partial.png',
+      { type: 'image/png' },
+    ),
+  );
+  const response = await localFetch(`${origin}/api/upload`, {
+    method: 'POST',
+    headers: { Cookie: cookie!, Origin: origin },
+    body: form,
+  });
+  assert.equal(response.status, 400);
+});
+
+void test('draft history, duplication, trash and restoration are durable and version checked', async () => {
   const sample = {
     ...draft,
     id: crypto.randomUUID(),
@@ -183,7 +222,7 @@ test('draft history, duplication, trash and restoration are durable and version 
     metadata: 'cdate: 2024-01-01\naliases: [keep]',
   };
   const post = async (path: string, value: unknown) =>
-    fetch(`${origin}/api/${path}`, {
+    localFetch(`${origin}/api/${path}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(value),
@@ -194,15 +233,15 @@ test('draft history, duplication, trash and restoration are durable and version 
     200,
   );
   const history = (await (
-    await fetch(`${origin}/api/drafts/${sample.id}/history`, { headers })
-  ).json()) as any;
+    await localFetch(`${origin}/api/drafts/${sample.id}/history`, { headers })
+  ).json()) as { versions: { revision: number }[] };
   assert.deepEqual(
-    history.versions.map((v: any) => v.revision),
+    history.versions.map((v) => v.revision),
     [2, 1],
   );
   const restored = (await (
     await post('restore-version', { id: sample.id, version: 1, revision: 2 })
-  ).json()) as any;
+  ).json()) as DraftRecord;
   assert.equal(restored.body, '初始正文');
   assert.equal(restored.revision, 3);
   const copied = (await (
@@ -211,7 +250,7 @@ test('draft history, duplication, trash and restoration are durable and version 
       revision: 3,
       action: 'duplicate',
     })
-  ).json()) as any;
+  ).json()) as DraftRecord;
   assert.notEqual(copied.id, sample.id);
   assert.equal(copied.source_path, null);
   assert.doesNotMatch(copied.metadata, /cdate/);
@@ -237,14 +276,15 @@ test('draft history, duplication, trash and restoration are durable and version 
     200,
   );
   assert.equal(
-    (await fetch(`${origin}/api/drafts/${sample.id}`, { headers })).status,
+    (await localFetch(`${origin}/api/drafts/${sample.id}`, { headers })).status,
     409,
   );
   assert.equal((await post('drafts', { ...sample, revision: 3 })).status, 409);
   const trash = (await (
-    await fetch(`${origin}/api/trash`, { headers })
-  ).json()) as any;
-  const trashed = trash.drafts.find((d: any) => d.id === sample.id);
+    await localFetch(`${origin}/api/trash`, { headers })
+  ).json()) as { drafts: DraftRecord[] };
+  const trashed = trash.drafts.find((d) => d.id === sample.id);
+  assert.ok(trashed);
   assert.equal(trashed.revision, 4);
   assert.equal(
     (
@@ -257,13 +297,13 @@ test('draft history, duplication, trash and restoration are durable and version 
     200,
   );
   const reopened = (await (
-    await fetch(`${origin}/api/drafts/${sample.id}`, { headers })
-  ).json()) as any;
+    await localFetch(`${origin}/api/drafts/${sample.id}`, { headers })
+  ).json()) as DraftRecord;
   assert.equal(reopened.body, '初始正文');
   assert.equal(reopened.revision, 5);
 });
 
-test('media recycling preserves bytes and blocks recycling referenced images', async () => {
+void test('media recycling preserves bytes and blocks recycling referenced images', async () => {
   const file = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8XsAAAAASUVORK5CYII=',
     'base64',
@@ -274,15 +314,15 @@ test('media recycling preserves bytes and blocks recycling referenced images', a
     new File([file], '图片管理验收.png', { type: 'image/png' }),
   );
   const uploaded = (await (
-    await fetch(`${origin}/api/upload`, {
+    await localFetch(`${origin}/api/upload`, {
       method: 'POST',
       headers: { Cookie: cookie, Origin: origin },
       body: form,
     })
-  ).json()) as any;
+  ).json()) as { url: string };
   const name = uploaded.url.split('/').pop();
   const post = (action: string) =>
-    fetch(`${origin}/api/media-action`, {
+    localFetch(`${origin}/api/media-action`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ name, action }),
@@ -291,13 +331,13 @@ test('media recycling preserves bytes and blocks recycling referenced images', a
   assert.deepEqual(
     Buffer.from(
       await (
-        await fetch(`${origin}${uploaded.url}`, { headers })
+        await localFetch(`${origin}${uploaded.url}`, { headers })
       ).arrayBuffer(),
     ),
     file,
   );
   assert.equal((await post('restore')).status, 200);
-  await fetch(`${origin}/api/drafts`, {
+  await localFetch(`${origin}/api/drafts`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -308,14 +348,13 @@ test('media recycling preserves bytes and blocks recycling referenced images', a
   });
   assert.equal((await post('trash')).status, 409);
   const library = (await (
-    await fetch(`${origin}/api/media`, { headers })
-  ).json()) as any;
-  assert.ok(
-    library.media.find((item: any) => item.name === name).references.length > 0,
-  );
+    await localFetch(`${origin}/api/media`, { headers })
+  ).json()) as { media: { name: string; references: unknown[] }[] };
+  const referenced = library.media.find((item) => item.name === name);
+  assert.ok(referenced && referenced.references.length > 0);
 });
 
-test('new management endpoints reject anonymous access and unconfirmed repository mutations', async () => {
+void test('new management endpoints reject anonymous access and unconfirmed repository mutations', async () => {
   for (const path of [
     'trash',
     'backup',
@@ -323,8 +362,8 @@ test('new management endpoints reject anonymous access and unconfirmed repositor
     'templates',
     `drafts/${draft.id}/history`,
   ])
-    assert.equal((await fetch(`${origin}/api/${path}`)).status, 401);
-  const unconfirmed = await fetch(`${origin}/api/article-operation`, {
+    assert.equal((await localFetch(`${origin}/api/${path}`)).status, 401);
+  const unconfirmed = await localFetch(`${origin}/api/article-operation`, {
     method: 'POST',
     headers,
     body: JSON.stringify({

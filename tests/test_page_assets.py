@@ -14,6 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PageAssetsTests(unittest.TestCase):
+    def test_live_reload_can_queue_parallel_fonts_without_lowering_a_larger_backlog(self):
+        for size in (5, 256):
+            watched = []
+            server = SimpleNamespace(request_queue_size=size, watch=watched.append)
+            self.assertIs(page_assets.on_serve(server, {}, None), server)
+            self.assertEqual(server.request_queue_size, max(128, size))
+            self.assertEqual(watched, [str(page_assets.SEARCH_GATE)])
+
     def test_theme_urls_track_local_changes_without_accumulating_versions(self):
         source = SimpleNamespace(content_bytes=b"body { color: black; }")
         paths = {"css/00-tokens.css": source, "javascripts/site-ui.js": source}

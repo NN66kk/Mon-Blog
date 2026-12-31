@@ -20,9 +20,15 @@ export async function jsonBody(request: Request) {
   if (text.length > 500000) throw new ApiError(413, '文章过长，请控制在 50 万字符以内。');
   try { return JSON.parse(text); } catch { throw new ApiError(400, '提交内容格式无效。'); }
 }
-export function credentialReady() { return typeof (env as any).CREDENTIAL_KEY === 'string' && (env as any).CREDENTIAL_KEY.length >= 32; }
+function configuredKey() {
+  return (env as typeof env & { CREDENTIAL_KEY?: string }).CREDENTIAL_KEY;
+}
+export function credentialReady() {
+  const value = configuredKey();
+  return typeof value === 'string' && value.length >= 32;
+}
 async function key() {
-  const secret = (env as any).CREDENTIAL_KEY;
+  const secret = configuredKey();
   if (!secret || secret.length < 32) throw new ApiError(503, '写作室还需要完成安全配置，草稿功能可以先使用。');
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);

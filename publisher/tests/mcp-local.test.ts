@@ -21,7 +21,11 @@ if (
   throw new Error('Local MCP acceptance tests must use a loopback URL.');
 const origin = target.origin;
 
-async function localFetch(input: RequestInfo | URL, init?: RequestInit) {
+async function localFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeout = 15_000,
+) {
   const request = new Request(input, init);
   assert.equal(
     new URL(request.url).origin,
@@ -30,7 +34,7 @@ async function localFetch(input: RequestInfo | URL, init?: RequestInit) {
   );
   return fetch(request, {
     redirect: 'manual',
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeout),
   });
 }
 
@@ -47,7 +51,7 @@ function data(result: {
 
 void test(
   'local HTTP: URL + Key edits shared drafts, rejects stale saves and stops working after revocation',
-  { timeout: 60_000 },
+  { timeout: 210_000 },
   async (t) => {
     const login = await localFetch(`${origin}/signin-with-chatgpt?return_to=/`);
     const cookie = login.headers.get('set-cookie')?.split(';')[0];
@@ -67,6 +71,21 @@ void test(
         headers: browserHeaders,
       });
 
+    // Compile the local route on a read before issuing a temporary key.
+    // A cold Worker can take longer than the normal request timeout.
+    const ready = await localFetch(
+      `${origin}/api/mcp-keys`,
+      {
+        headers: browserHeaders,
+      },
+      90_000,
+    );
+    assert.equal(ready.status, 200);
+    await ready.body?.cancel();
+    // The SDK endpoint is a separate module from the management route.
+    const endpoint = await localFetch(`${origin}/api/mcp`, {}, 90_000);
+    assert.equal(endpoint.status, 401);
+    await endpoint.body?.cancel();
     const client = new Client(
       { name: 'mon-blog-local-acceptance', version: '1.0.0' },
       { versionNegotiation: { mode: 'legacy' } },

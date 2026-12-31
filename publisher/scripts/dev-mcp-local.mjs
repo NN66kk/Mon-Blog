@@ -136,6 +136,17 @@ const localSignInPlugins = checkBuild
   ? []
   : [(await import('@openai/sites-vite-plugin')).sites()];
 
+// The isolated root has no HTML entry for Vite to scan. Discovering the
+// editor's shared deps mid-render can invalidate the manager's React runtime
+// and return a 500 or outdated optimized modules on the first navigation.
+const markdownDeps = ['yaml', 'unified', 'remark-parse', 'remark-gfm', 'remark-math'];
+const pageDeps = [
+  ...markdownDeps,
+  'react-markdown', 'rehype-katex', 'lucide-react', 'class-variance-authority',
+  'clsx', 'tailwind-merge',
+  ...['alert-dialog', 'button', 'checkbox', 'dialog', 'input', 'tabs']
+    .map((name) => `@base-ui/react/${name}`),
+];
 const config = {
   configFile: false,
   root: localRoot,
@@ -144,6 +155,11 @@ const config = {
   cacheDir: join(localRoot, '.vite'),
   publicDir: join(publisherRoot, 'public'),
   resolve: { alias: { '@': publisherRoot } },
+  environments: checkBuild ? undefined : {
+    client: { optimizeDeps: { include: [...pageDeps, 'mermaid'] } },
+    ssr: { optimizeDeps: { include: pageDeps } },
+    rsc: { optimizeDeps: { include: markdownDeps } },
+  },
   css: { postcss: { plugins: [tailwindcss({ base: styleRoot })] } },
   server: {
     host: '127.0.0.1',

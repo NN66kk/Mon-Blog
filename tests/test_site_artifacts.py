@@ -3,6 +3,7 @@ from copy import deepcopy
 from email.utils import format_datetime
 from datetime import datetime, timedelta, timezone
 from html import escape
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -47,6 +48,14 @@ class SiteArtifactTests(unittest.TestCase):
         self.write("学习 笔记/index.html", '<link rel="canonical" href="' + BASE + '%E5%AD%A6%E4%B9%A0%20%E7%AC%94%E8%AE%B0/"><h1 id="中文">Title</h1><a href="../#正文">Home</a>')
         self.write("index.html", '<link rel="canonical" href="' + BASE + '"><h1 id="正文">Home</h1><a class="md-skip" href="#%E6%AD%A3%E6%96%87">Skip</a><a href="/Mon-Blog/%E5%AD%A6%E4%B9%A0%20%E7%AC%94%E8%AE%B0/#%E4%B8%AD%E6%96%87">Note</a>')
         self.search(["", "学习%20笔记/#中文"])
+        self.assertEqual(self.check(), [])
+
+    def test_missing_task_labels_fail_without_affecting_other_controls(self):
+        page = (f'<link rel="canonical" href="{BASE}"><input type="checkbox" id="menu">'
+                '<label class="task-list-control"><input type="checkbox" disabled{extra}/></label> 阅读')
+        self.write("index.html", page.format(extra=""))
+        self.assertTrue(any("task checkboxes" in error for error in self.check()))
+        self.write("index.html", page.format(extra=' aria-label="阅读"'))
         self.assertEqual(self.check(), [])
 
     def test_missing_skip_and_search_section_anchors_are_reported(self):
@@ -141,6 +150,38 @@ class SiteArtifactTests(unittest.TestCase):
 
     def test_rss_matches_source_dates_and_site_base(self):
         self.assertEqual(self.check(self.rss_fixture()), [])
+
+    def test_catalogs_cover_public_posts_including_undated_and_validate_source_versions(self):
+        config = self.rss_fixture()
+        config["hooks"] = ["hooks/post_metadata.py"]
+        for name, status in (("extra", "published"), ("hidden", "hidden")):
+            (self.docs / f"B-Notes/{name}.md").write_text(f"---\nstatus: {status}\n---\n# Note")
+            self.write(f"B-Notes/{name}/index.html", f'<link rel="canonical" href="{BASE}B-Notes/{name}/">'
+                       f'<link rel="alternate" type="application/rss+xml" href="{BASE}feed.xml">')
+        titles, versions = [], []
+        for name in ("note", "extra"):
+            path = f"B-Notes/{name}.md"
+            raw = (self.docs / path).read_bytes()
+            sha = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+            titles.append(dict(url=f"B-Notes/{name}/", title=name, topics=["学习"], series=""))
+            versions.append(dict(path="docs/" + path, sha=sha, order=None, topics=["学习"], series=""))
+        self.write("assets/search-posts.json", json.dumps(titles))
+        self.write("assets/series-posts.json", json.dumps(versions[::-1]))
+        self.assertEqual(self.check(config), [])
+        titles[0]["description"] = {"invalid": True}
+        self.write("assets/search-posts.json", json.dumps(titles))
+        self.assertTrue(any("invalid article description" in error for error in self.check(config)))
+        versions[0].update(sha="old", topics=["其他"], order=True)
+        self.write("assets/series-posts.json", json.dumps(versions))
+        errors = self.check(config)
+        for issue in ("stale source version", "topics or series differ", "invalid series order"):
+            self.assertTrue(any(issue in error for error in errors), errors)
+        self.write("assets/search-posts.json", json.dumps([titles[0], titles[0],
+                   {**titles[1], "url": "B-Notes/hidden/"}, {"url": "http://["}]))
+        self.write("assets/series-posts.json", "{}")
+        errors = self.check(config)
+        for issue in ("duplicate article", "outside public listing", "missing article", "invalid URL", "expected an array"):
+            self.assertTrue(any(issue in error for error in errors), errors)
 
     def test_rss_limit_accepts_only_the_newest_articles_and_keeps_old_site_pages(self):
         config = self.rss_fixture()

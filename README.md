@@ -99,7 +99,7 @@ series_order: 1
 
 RSS 的 `description` 直接提供 MkDocs 渲染后的完整正文 HTML，保留段落、标题、列表、表格、代码、图片和脚注，并将链接与图片地址转换为绝对地址。标题后的自动永久链接标志（`¶`）不进入 RSS，标题文字及正常正文链接保留；网页上的标题锚点不变。正文不包含网站导航或评论，脚本及嵌入式活动内容不进入订阅；公式保留 TeX、Mermaid 保留图表源码，并提示前往原文查看完整呈现。站内卡片、搜索和社交元数据继续使用简短摘要。订阅地址、条目的 GUID 和首次发布日期不变；缩短 RSS 不会主动删除阅读器已导入的旧文章，旧条目能否重新拉取全文由阅读器缓存策略决定。
 
-站点地址、栏目、排除路径和上述 `extra` 规则统一维护在 `shared/blog.json`，由 `mkdocs.yml` 继承。修改后运行 `python3 scripts/sync_shared.py --write` 同步写作室的生成副本；现有 Python 测试会阻止过期副本通过检查。Mermaid 也以 `shared/diagrams/` 为源，两端保留原有资源地址。
+站点地址、栏目、排除路径和上述 `extra` 规则统一维护在 `shared/blog.json`，由 `mkdocs.yml` 继承。修改这些规则或 `hooks/reading_paths.yml` 中的旧文补充标题后，运行 `.venv/bin/python scripts/sync_shared.py --write` 同步写作室的生成副本；现有 Python 测试会阻止过期副本通过检查。Mermaid 也以 `shared/diagrams/` 为源，两端保留原有资源地址。
 
 ### Dataview 的网站显示
 

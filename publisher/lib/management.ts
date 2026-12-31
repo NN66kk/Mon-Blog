@@ -1,11 +1,12 @@
-import { parseDocument } from 'yaml';
 import type { Definition, Image, ImageReference, Nodes } from 'mdast';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { articleUrl, splitMarkdown, validPath } from './content';
-import { previewImageUrl } from './editor-content';
+import { dateFromFilename, dateForInput } from './article-templates';
+import legacyTitles from './legacy-titles.json';
+import { metadataDocument, previewImageUrl } from './editor-content';
 
 export const IMAGE_NAME = /^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
 export const UUID =
@@ -17,8 +18,39 @@ export function managedPath(path: unknown): path is string {
     !path.endsWith('/2024070515116.md')
   );
 }
-export function metadataForArticle(path: string, source: string) {
-  const parsed = splitMarkdown(source);
+const fallbackTitles: Record<string, string> = legacyTitles;
+
+function fallbackTitle(path: string, filename: string) {
+  if (fallbackTitles[path]) return fallbackTitles[path];
+  const name = filename.replace(/[-_]/g, ' ');
+  return name === name.toLowerCase()
+    ? name.charAt(0).toUpperCase() + name.slice(1)
+    : name;
+}
+
+// Keep the same fence rules as hooks/post_metadata.py. A shorter delimiter
+// inside a Markdown example is part of the example, not a closing fence.
+export function firstHeading(body: string) {
+  let fence = '';
+  for (const [, marker, rest] of body.matchAll(
+    /^ {0,3}(`{3,}|~{3,}|#[ \t]+)([^\r\n]*)/gm,
+  )) {
+    if (fence) {
+      if (marker.startsWith(fence) && !rest.trim()) fence = '';
+    } else if (marker[0] === '#') {
+      if (rest.trim()) return rest.replace(/[ \t]+#+[ \t]*$/, '').trim();
+    } else if (marker[0] !== '`' || !rest.includes('`')) {
+      fence = marker;
+    }
+  }
+  return '';
+}
+
+export function metadataForArticle(
+  path: string,
+  source: string | ReturnType<typeof splitMarkdown>,
+) {
+  const parsed = typeof source === 'string' ? splitMarkdown(source) : source;
   const data =
     parsed.data &&
     typeof parsed.data === 'object' &&
@@ -36,22 +68,15 @@ export function metadataForArticle(path: string, source: string) {
   const text = (value: unknown) =>
     typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const filename = path.split('/').pop()!.replace(/\.md$/, '');
-  const stamp =
-    filename.match(/(?:^|_)(20\d{2})(\d{2})(\d{2})\d*(?:$)/) ||
-    filename.match(/(20\d{2})-(\d{2})-(\d{2})/);
-  const short = filename.match(/^(\d{2})(\d{2})(\d{2})\d{6}$/);
-  const date =
-    text(data.published_at || data.cdate || data.date) ||
-    (stamp
-      ? `${stamp[1]}-${stamp[2]}-${stamp[3]}`
-      : short
-        ? `20${short[1]}-${short[2]}-${short[3]}`
-        : '');
+  const supplied = text(data.published_at || data.cdate || data.date);
+  const date = dateForInput(supplied) ? supplied : dateFromFilename(filename);
   return {
     path,
     collection: path.split('/')[1],
     title:
-      text(data.title) || parsed.body.match(/^#\s+(.+)$/m)?.[1] || filename,
+      text(data.title) ||
+      firstHeading(parsed.body) ||
+      fallbackTitle(path, filename),
     tags,
     description: text(data.description),
     published_at: date,
@@ -59,25 +84,24 @@ export function metadataForArticle(path: string, source: string) {
     url: articleUrl(path),
   };
 }
+const mediaUrl = /\/api\/media\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))/g;
+export function rewritePrivateImages(
+  body: string,
+  resolve: (name: string) => string,
+) {
+  return body.replace(mediaUrl, (_url, name: string) => resolve(name));
+}
 export function privateImages(body: string) {
-  return [
-    ...new Set(
-      Array.from(
-        body.matchAll(/\/api\/media\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))/g),
-        (m) => m[1],
-      ),
-    ),
-  ];
+  return [...new Set(Array.from(body.matchAll(mediaUrl), (m) => m[1]))];
 }
 export function duplicateMetadata(metadata: string) {
-  const doc = parseDocument(metadata || '{}');
-  if (
-    doc.errors.length ||
-    !doc.toJSON() ||
-    typeof doc.toJSON() !== 'object' ||
-    Array.isArray(doc.toJSON())
-  )
+  let doc;
+  try {
+    doc = metadataDocument(metadata);
+  } catch {
+    // A copy of an unfinished draft must retain the original YAML for repair.
     return metadata;
+  }
   for (const field of [
     'published_at',
     'updated_at',
@@ -146,7 +170,10 @@ export function portableImages(body: string, sourcePath?: string | null) {
   };
   collect(tree);
 
-  const edits: { start: number; end: number; text: string }[] = [];
+  // mdast traversal is in source order. Append unchanged spans once instead
+  // of copying the full document for every image in a long article.
+  const parts: string[] = [];
+  let offset = 0;
   for (const image of images) {
     const destination =
       image.type === 'image' ? image : definitions.get(image.identifier);
@@ -158,13 +185,13 @@ export function portableImages(body: string, sourcePath?: string | null) {
     if (!resolved || start == null || end == null) continue;
     // Inline only this image reference: a shared definition may also belong to
     // an ordinary link, whose destination must remain unchanged.
-    edits.push({
-      start,
-      end,
-      text: portableImageMarkdown(image, destination, resolved),
-    });
+    parts.push(
+      body.slice(offset, start),
+      portableImageMarkdown(image, destination, resolved),
+    );
+    offset = end;
   }
-  for (const edit of edits.sort((a, b) => b.start - a.start))
-    body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
-  return body;
+  if (!parts.length) return body;
+  parts.push(body.slice(offset));
+  return parts.join('');
 }

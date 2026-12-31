@@ -6,11 +6,13 @@ Python 钩子和预览工具读取 `content_contract.py`。写作室读取生成
 
 `diagrams/` 是两端 Mermaid 渲染器、主题和 CSS 的源文件。MkDocs 直接读取；`publisher/public/diagrams/` 保留生成副本以维持现有 URL 和独立打包能力。
 
-修改共享源文件后，在仓库根目录运行：
+`hooks/reading_paths.yml` 中的旧文补充标题也会同步至 `publisher/lib/legacy-titles.json`。文章自身的标题和一级标题优先。
+
+修改共享源文件后，使用仓库虚拟环境同步并检查副本。
 
 ```bash
-python3 scripts/sync_shared.py --write
-python3 scripts/sync_shared.py --check
+.venv/bin/python scripts/sync_shared.py --write
+.venv/bin/python scripts/sync_shared.py --check
 ```
 
 同步只更新列出的生成文件，不删除资源。Python 回归测试会检查副本是否过期；共享路径样例由 Python 与 TypeScript 同时执行。不要手工修改生成副本。

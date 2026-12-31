@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { searchMetadataKey, indexSearchMetadata, searchRank } = require("../docs/javascripts/site-ui.js");
+const { searchMetadataKey, indexSearchMetadata, searchRank, searchRanker } = require("../docs/javascripts/site-ui.js");
 
 test("search result metadata matches encoded article links with queries and section anchors", () => {
   const base = "https://example.test/Mon-Blog/";
@@ -34,4 +34,33 @@ test("prefer exact Chinese titles and all query tokens over incidental hits", ()
   assert.equal(searchRank({title: "Baiban"}, "AI"), 0);
   assert.ok(searchRank({title: "笔记", topics: ["AI"]}, "AI", true));
   assert.equal(searchRank({title: "笔记", description: "AI"}, "AI", true), 0);
+});
+
+test("invalid catalog rows are skipped and title results stay under the configured site", () => {
+  const base = "https://example.test/Mon-Blog/";
+  const good = { url: "B-Notes/test/", title: "读书", topics: { invalid: true } };
+  const invalid = ["", "https://[", "javascript:void(0)", "https://other.test/path/",
+    "https://user@example.test/Mon-Blog/notes/", "../outside/", "/Mon-Blog-fake/article/", "%zz/",
+    "/Mon-Blog/", "B-Notes/a/?h=abc", "B-Notes/a/#fragment"];
+  const catalog = indexSearchMetadata([...invalid.map(url => ({ url })), good], base);
+  assert.deepEqual([...catalog.values()], [good]);
+  assert.equal(searchRanker("不存在", true)(good), 0);
+  assert.equal(indexSearchMetadata({}, base).size, 0);
+});
+
+test("prepared title searches preserve zero-width, full-width, topic and series matching", () => {
+  const input = [{url: "B/test/", title: "学\u200b习 Ｇit", topics: ["AI", null], series: "进阶"}];
+  const [article] = indexSearchMetadata(input, "https://example.test/blog/").values();
+  assert.equal(searchRanker("学习 Git", true)(article), 600);
+  assert.ok(searchRanker("学习 AI 进阶", true)(article) >= 400);
+  assert.equal(searchRanker("AI 入门", true)(article), 0);
+});
+
+test("one non-text catalog field never throws or hides valid search results", () => {
+  const good = { url: "B-Notes/valid/", title: "有效文章" };
+  const malformed = ["title", "collection", "date", "series", "description"].map(field =>
+    ({ url: "B-Notes/" + field + "/", [field]: { toString: false } }));
+  const index = indexSearchMetadata([...malformed, good], "https://example.test/blog/");
+  assert.deepEqual([...index.values()], [good]);
+  assert.ok(searchRanker("有效")(good) > 0);
 });

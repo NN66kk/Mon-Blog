@@ -3,7 +3,7 @@ import { createArticleIndex } from './article-index';
 export type { DraftInput } from './draft-store';
 import { articleUrl, newArticlePath, splitMarkdown, validCollection, validPath } from './content';
 import { ApiError, readArticle, type GitCall } from './github';
-import { metadataForArticle } from './management';
+import { metadataForArticle, UUID } from './management';
 import { checkPublication, needsPublicationCheck, type Publication } from './publication';
 import { draftPublicationUpdate } from './publication-baseline';
 import { publishDraft } from './publish';
@@ -30,7 +30,6 @@ type PublicationRecord = Publication & {
   title: string | null;
   trash_id: string | null;
 };
-const UUID = /^[a-f0-9-]{36}$/;
 function pagination(options: ListOptions) {
   const { query = '', limit = 20, offset = 0 } = options;
   if (typeof query !== 'string' || query.length > 200 || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1000000) {
@@ -101,7 +100,7 @@ export function createWritingService({ db, getAccount, storage, request = fetch 
     let info;
     try {
       parsed = splitMarkdown(source);
-      info = metadataForArticle(path, source);
+      info = metadataForArticle(path, parsed);
     } catch {
       throw new ApiError(400, '文章信息中的 YAML 格式有误，请先修正。');
     }

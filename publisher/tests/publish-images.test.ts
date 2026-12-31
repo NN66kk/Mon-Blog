@@ -36,7 +36,7 @@ function fakeGit(existing: string[], folderError?: ApiError) {
 const image = async () => ({ size: 3, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer });
 const confirm = async () => {};
 
-test('adding one image after twelve published images uploads only the new image', async () => {
+void test('adding one image after twelve published images uploads only the new image', async () => {
   const git = fakeGit(names.slice(0, 12));
   const reads: string[] = [];
   await publishDraft(draft(names.slice(0, 13)), path, 'release', git.call, async name => {
@@ -54,7 +54,7 @@ test('adding one image after twelve published images uploads only the new image'
   assert.doesNotMatch(tree.tree[0].content!, /\/api\/media\//);
 });
 
-test('published images remain usable without their private R2 objects', async () => {
+void test('published images remain usable without their private R2 objects', async () => {
   const git = fakeGit(names);
   await publishDraft(draft(names), path, 'release', git.call, async () => {
     throw new Error('Existing images must not be downloaded again');
@@ -62,7 +62,7 @@ test('published images remain usable without their private R2 objects', async ()
   assert.equal(git.writes.filter(write => write.url.endsWith('/git/blobs')).length, 0);
 });
 
-test('the limit still rejects thirteen new images before any Git writes', async () => {
+void test('the limit still rejects thirteen new images before any Git writes', async () => {
   const git = fakeGit(names.slice(0, 12));
   await assert.rejects(
     publishDraft(draft(names.slice(0, 25)), path, 'release', git.call, image, confirm),
@@ -71,7 +71,7 @@ test('the limit still rejects thirteen new images before any Git writes', async 
   assert.deepEqual(git.writes, []);
 });
 
-test('a missing published image folder allows uploads, but permission errors stop publishing', async () => {
+void test('a missing published image folder allows uploads, but permission errors stop publishing', async () => {
   const missing = fakeGit([], new ApiError(404, 'missing folder'));
   await publishDraft(draft(names.slice(0, 1)), path, 'release', missing.call, image, confirm);
   assert.equal(missing.writes.filter(write => write.url.endsWith('/git/blobs')).length, 1);

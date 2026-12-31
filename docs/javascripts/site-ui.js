@@ -202,6 +202,15 @@ function getFocusableElements(container) {
   )).filter((element) => !element.closest("[hidden]") && !element.hidden);
 }
 
+// Both sheets disappear at the desktop breakpoint. Also release the lock
+// if Material already detached the article on a back/forward navigation.
+function dismissMobilePanels(root = document) {
+  for (const selector of ["[data-site-menu-panel]", "[data-article-toc]"]) {
+    root.querySelector(selector + '[data-open="true"]')?.dispatchEvent(new Event("garden-dismiss"));
+  }
+  root.body.classList.remove("article-toc-open", "site-menu-open");
+}
+
 function initializeSiteMenu(root = document) {
   const button = root.querySelector("[data-site-menu-button]");
   const panel = root.querySelector("[data-site-menu-panel]");
@@ -214,19 +223,19 @@ function initializeSiteMenu(root = document) {
 
   function closeMenu({ restoreFocus = true } = {}) {
     delete panel.dataset.open;
-    panel.setAttribute("aria-hidden", "true");
     panel.inert = true;
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-label", "打开站点导航");
     document.body.classList.remove("site-menu-open");
 
     if (restoreFocus && lastFocused instanceof HTMLElement) {
-      lastFocused.focus();
+      lastFocused.focus({ preventScroll: true });
     }
+    panel.setAttribute("aria-hidden", "true");
   }
 
   function openMenu() {
-    lastFocused = document.activeElement;
+    lastFocused = button;
     panel.dataset.open = "true";
     panel.setAttribute("aria-hidden", "false");
     panel.inert = false;
@@ -236,6 +245,7 @@ function initializeSiteMenu(root = document) {
     getFocusableElements(panel)[0]?.focus();
   }
 
+  panel.addEventListener("garden-dismiss", () => closeMenu({ restoreFocus: false }));
   button.addEventListener("click", () => {
     if (panel.dataset.open === "true") {
       closeMenu();
@@ -294,29 +304,69 @@ function searchMetadataKey(href, baseUrl) {
   }
 }
 
+const searchFields = new WeakMap();
+function normalizeSearchText(text) {
+  if (typeof text !== "string") return "";
+  return text.normalize("NFKC").toLowerCase()
+    .replace(/[\u200b\u200c\u200d]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function searchTopics(entry) {
+  return Array.isArray(entry.topics) ? entry.topics.filter(topic => typeof topic === "string") : [];
+}
+
+function prepareSearchFields(entry) {
+  return {
+    title: normalizeSearchText(entry.title),
+    topics: normalizeSearchText([...searchTopics(entry), typeof entry.series === "string" ? entry.series : ""].join(" ")),
+    description: normalizeSearchText(entry.description),
+  };
+}
+
 function indexSearchMetadata(entries, baseUrl) {
-  return new Map(entries.filter((entry) => entry && typeof entry.url === "string")
-    .map((entry) => [searchMetadataKey(entry.url, baseUrl), entry]));
+  const index = new Map();
+  if (!Array.isArray(entries)) return index;
+  const root = new URL(baseUrl);
+  const prefix = root.pathname.replace(/\/?$/, "/");
+  for (const entry of entries) {
+    if (!entry || typeof entry.url !== "string" || !entry.url.trim()) continue;
+    if (["title", "collection", "date", "series", "description"].some(field =>
+      entry[field] != null && typeof entry[field] !== "string")) continue;
+    // Only generated article routes belong here. A malformed row must not
+    // break the rest of the catalog or become a link outside this site.
+    let url;
+    try { url = new URL(entry.url, root); } catch { continue; }
+    if (url.origin !== root.origin || url.username || url.password || url.search || url.hash ||
+        !url.pathname.startsWith(prefix) || url.pathname === prefix) continue;
+    const key = searchMetadataKey(url.href, root);
+    if (!key || index.has(key)) continue;
+    searchFields.set(entry, prepareSearchFields(entry));
+    index.set(key, entry);
+  }
+  return index;
+}
+
+function searchRanker(query, titleOnly = false) {
+  const phrase = normalizeSearchText(query);
+  const words = [...new Set(phrase.split(" "))];
+  const match = (text, word) => word === "ai"
+    ? /(^|[^a-z])ai(?![a-z])/.test(text) : text.includes(word);
+  return entry => {
+    if (!phrase || !entry) return 0;
+    const { title, topics, description } = searchFields.get(entry) || prepareSearchFields(entry);
+    if (title === phrase) return 600;
+    const inTitle = words.filter(word => match(title, word)).length;
+    if (inTitle === words.length) return title.includes(phrase) ? 550 : 500;
+    if (words.every(word => match(topics, word) || match(title, word))) return 400 + inTitle;
+    if (titleOnly) return 0;
+    const combined = title + " " + topics + " " + description;
+    if (words.every(word => match(combined, word))) return 300 + inTitle;
+    return inTitle * 10;
+  };
 }
 
 function searchRank(entry, query, titleOnly = false) {
-  const normalize = text => String(text || "").normalize("NFKC").toLowerCase()
-    .replace(/[\u200b\u200c\u200d]/g, "").replace(/\s+/g, " ").trim();
-  const phrase = normalize(query);
-  if (!phrase || !entry) return 0;
-  const title = normalize(entry.title);
-  if (title === phrase) return 600;
-  const words = phrase.split(" ");
-  const topics = normalize([...(entry.topics || []), entry.series].join(" "));
-  const match = (text, word) => word === "ai"
-    ? /(^|[^a-z])ai(?![a-z])/.test(text) : text.includes(word);
-  const inTitle = words.filter(word => match(title, word)).length;
-  if (inTitle === words.length) return title.includes(phrase) ? 550 : 500;
-  if (words.every(word => match(topics, word) || match(title, word))) return 400 + inTitle;
-  if (titleOnly) return 0;
-  const combined = title + " " + topics + " " + normalize(entry.description);
-  if (words.every(word => match(combined, word))) return 300 + inTitle;
-  return inTitle * 10;
+  return searchRanker(query, titleOnly)(entry);
 }
 
 function initializeSearchButton(root = document) {
@@ -363,8 +413,9 @@ function initializeSearchButton(root = document) {
     full.hidden = titles;
     if (titles && empty) empty.hidden = true;
     if (direct.hidden) return;
+    const rank = searchRanker(query.value, true);
     const matches = [...(searchMetadata?.values() || [])].map(entry =>
-      ({ entry, rank: searchRank(entry, query.value, true) }))
+      ({ entry, rank: rank(entry) }))
       .filter(item => item.rank > 0).sort((a,b) => b.rank - a.rank);
     direct.firstElementChild.textContent = unavailable ? "文章目录暂时无法加载，请切换至全文搜索" :
       !searchMetadata ? "正在加载文章目录…" : matches.length ? matches.length + " 篇文章" :
@@ -377,7 +428,7 @@ function initializeSearchButton(root = document) {
       const heading = document.createElement("strong");
       heading.textContent = entry.title;
       const details = document.createElement("small");
-      details.textContent = [entry.collection, entry.date, ...(entry.topics || []).slice(0,2)]
+      details.textContent = [entry.collection, entry.date, ...searchTopics(entry).slice(0, 2)]
         .filter(Boolean).join(" · ");
       copy.append(details, heading);
       link.append(copy);
@@ -388,6 +439,7 @@ function initializeSearchButton(root = document) {
 
   function selectScope(value) {
     titles = value === "titles";
+    if (titles && unavailable) loadSearchMetadata();
     scopes.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.searchScope === value)));
     if (scrollwrap) scrollwrap.scrollTop = 0;
     showTitles();
@@ -398,12 +450,13 @@ function initializeSearchButton(root = document) {
   function decorateSearchResults() {
     if (!searchMetadata || !list?.isConnected) return;
     const ranked = [];
+    const rank = searchRanker(query.value);
     list.querySelectorAll(".md-search-result__item").forEach((item) => {
       const link = item.querySelector(".md-search-result__link");
       const article = link?.querySelector(".md-search-result__article");
       if (!article) return;
       const entry = searchMetadata.get(searchMetadataKey(link.href, window.location.href));
-      ranked.push({item, rank: searchRank(entry || {title: article.querySelector("h1")?.textContent}, query.value)});
+      ranked.push({item, rank: rank(entry || {title: article.querySelector("h1")?.textContent})});
       if (!entry || article.querySelector(".garden-search-result-meta")) return;
       const metadata = document.createElement("div");
       metadata.className = "garden-search-result-meta";
@@ -432,16 +485,22 @@ function initializeSearchButton(root = document) {
   }
 
   function loadSearchMetadata() {
+    unavailable = !metadataUrl;
     if (!metadataUrl) return;
     if (!searchMetadataCache.has(metadataUrl)) {
       searchMetadataCache.set(metadataUrl, fetch(metadataUrl)
         .then((response) => {
           if (!response.ok) throw new Error("Search metadata unavailable");
           return response.json();
-        }).then((entries) => indexSearchMetadata(entries, metadataBaseUrl))
+        }).then((entries) => {
+          const index = indexSearchMetadata(entries, metadataBaseUrl);
+          if (!Array.isArray(entries) || (entries.length && !index.size)) throw new Error("Invalid search catalog");
+          return index;
+        })
         .catch(() => { searchMetadataCache.delete(metadataUrl); return null; }));
     }
     searchMetadataCache.get(metadataUrl).then((metadata) => {
+      if (controller.signal.aborted) return;
       searchMetadata = metadata;
       unavailable = !metadata;
       showTitles();
@@ -461,6 +520,7 @@ function initializeSearchButton(root = document) {
   function syncExpanded() {
     const nextActive = toggle.checked;
     button.setAttribute("aria-expanded", String(nextActive));
+    if (!nextActive && dialog.contains(document.activeElement)) document.activeElement.blur();
     dialog.setAttribute("aria-hidden", String(!nextActive));
 
     if (nextActive === active) {
@@ -469,10 +529,12 @@ function initializeSearchButton(root = document) {
 
     active = nextActive;
     if (active) {
+      dismissMobilePanels();
       loadSearchMetadata();
       if (!dialog.contains(document.activeElement)) {
         returnFocus = document.activeElement instanceof HTMLElement
-          && document.activeElement !== document.body ? document.activeElement : button;
+          && document.activeElement !== document.body && !document.activeElement.closest("[inert]")
+          ? document.activeElement : button;
       }
       previousOverflow = {
         body: document.body.style.overflow,
@@ -483,9 +545,6 @@ function initializeSearchButton(root = document) {
       document.body.classList.add("site-search-open");
     } else {
       unlockScroll();
-      if (dialog.contains(document.activeElement)) {
-        document.activeElement.blur();
-      }
       if (restoreFocus) {
         const target = returnFocus?.isConnected ? returnFocus : button;
         target.focus({ preventScroll: true });
@@ -578,7 +637,8 @@ function initializeSearchButton(root = document) {
   });
   // Material closes the toggle when a result or a recent article is selected.
   dialog.addEventListener("click", (event) => {
-    if (event.target instanceof Element && event.target.closest("a[href]")) {
+    if (event.target instanceof Element && event.target.closest("a[href]") &&
+        !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       restoreFocus = false;
     }
   }, { ...events, capture: true });
@@ -603,7 +663,7 @@ function initializeSearchButton(root = document) {
   }, events);
 
   document.addEventListener("keydown", (event) => {
-    if (event.isComposing || composing || event.keyCode === 229) return;
+    if (event.isComposing || composing || event.keyCode === 229 || document.querySelector("dialog[open]")) return;
 
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
       event.preventDefault();
@@ -722,7 +782,7 @@ function trackInstantNavigation(view) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { searchMetadataKey, indexSearchMetadata, searchRank, trackInstantNavigation };
+  module.exports = { searchMetadataKey, indexSearchMetadata, searchRank, searchRanker, trackInstantNavigation, dismissMobilePanels };
 }
 
 function updateSiteUi(root = document) {
@@ -764,6 +824,9 @@ function bindSiteUi() {
 
   window.addEventListener("scroll", scheduleUpdate, { passive: true });
   window.addEventListener("resize", scheduleUpdate, { passive: true });
+  window.matchMedia("(min-width: 64em)").addEventListener("change", (event) => {
+    if (event.matches) dismissMobilePanels();
+  });
 }
 
 if (typeof document !== "undefined") {
@@ -772,6 +835,7 @@ if (typeof document !== "undefined") {
   if (typeof document$ !== "undefined" && typeof document$.subscribe === "function") {
     const restorePosition = trackInstantNavigation(window);
     document$.subscribe(() => {
+      dismissMobilePanels();
       restorePosition();
       bindSiteUi();
       window.requestAnimationFrame(() => updateSiteUi());

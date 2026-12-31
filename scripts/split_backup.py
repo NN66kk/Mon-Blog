@@ -8,17 +8,21 @@ import argparse
 import json
 from pathlib import Path
 import binascii
-import re
+import sys
 import struct
 import zipfile
 
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from shared.backup_format import (
+    MAX_IMAGES, MAX_IMAGE_BYTES, MAX_PACKAGE, MEDIA, valid_timestamp, validate_draft,
+    validate_image, version_one,
+)
+
 MAX_INPUT = 512 * 1024 * 1024
-MAX_PACKAGE = 32 * 1024 * 1024
 MAX_DRAFTS = 100
-MAX_IMAGES = 1000
-UUID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
-IMAGES = re.compile(r"/api/media/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))")
 README = "Mon 写作室分批备份\n每个 ZIP 在设置与备份中先预览、再恢复为新的私有草稿。原文件及历史发布状态不被覆盖。\n".encode()
 
 
@@ -55,62 +59,87 @@ def split_backup(source, output_dir, max_bytes=MAX_PACKAGE):
         for entry in archive.infolist():
             name = entry.filename
             parts = name.split("/")
-            if not name or name.startswith("/") or "\\" in name or any(p in {".", ".."} for p in parts) or any(ord(c) < 32 for c in name) or name in entries:
+            if not name or name != entry.orig_filename or name.startswith("/") or "\\" in name or any(p in {"", ".", ".."} for p in parts) or any(ord(c) < 32 for c in name) or name in entries:
                 raise ValueError("备份含重复或无效路径。")
             if entry.compress_type != zipfile.ZIP_STORED or entry.flag_bits & 1:
                 raise ValueError("只支持写作室原样导出的未加密 v1 ZIP。")
             total += entry.file_size
-            if total > MAX_INPUT or entry.file_size > MAX_PACKAGE:
+            if total > MAX_INPUT or (name != "manifest.json" and entry.file_size > MAX_PACKAGE):
                 raise ValueError("备份或单个文件过大，无法安全拆分。")
+            if name.startswith("assets/") and entry.file_size > MAX_IMAGE_BYTES:
+                raise ValueError("单张图片超过写作室恢复上限 5 MB。")
             entries[name] = entry
+        if "manifest.json" not in entries:
+            raise ValueError("备份缺少 manifest.json。")
         manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
         drafts = manifest.get("drafts") if isinstance(manifest, dict) else None
-        if not isinstance(manifest, dict) or manifest.get("version") != 1 or not isinstance(drafts, list) or not drafts:
+        if not version_one(manifest) or not isinstance(drafts, list) or not drafts:
             raise ValueError("需要包含草稿的 version: 1 备份。")
-        ids = set()
-        for draft in drafts:
-            if not isinstance(draft, dict) or not isinstance(draft.get("id"), str) or not UUID.fullmatch(draft["id"]) or draft["id"] in ids or not isinstance(draft.get("body"), str):
-                raise ValueError("草稿 ID、正文或重复记录无效。")
-            ids.add(draft["id"])
+        if not valid_timestamp(manifest.get("exported_at")):
+            raise ValueError("备份清单缺少有效的导出时间。")
 
-        def package(group):
-            files = set()
-            for draft in group:
-                folder = "trash" if draft.get("deleted_at") else "drafts"
-                files.add(f"{folder}/{draft['id']}.md")
-                files.update(f"assets/{name}" for name in IMAGES.findall(draft["body"]))
-            missing = files - entries.keys()
+        def encoded(value):
+            return json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+
+        def stored_size(name, length):
+            return 76 + 2 * len(name.encode("utf-8")) + length
+
+        # Track only newly added entries and the next JSON row. Rebuilding a
+        # candidate archive for every draft repeatedly scanned all prior text.
+        empty = encoded({**manifest, "drafts": []})
+        base = 22 + stored_size("manifest.json", len(empty)) + stored_size("README.txt", len(README))
+        groups, current, files = [], [], set()
+        size, image_count = base, 0
+        ids = set()
+        checked_images = set()
+        for draft in drafts:
+            validate_draft(draft)
+            if draft["id"] in ids:
+                raise ValueError("备份含重复草稿 ID。")
+            ids.add(draft["id"])
+            folder = "trash" if draft.get("deleted_at") else "drafts"
+            required = {f"{folder}/{draft['id']}.md"}
+            required.update(f"assets/{name}" for name in MEDIA.findall(draft["body"]))
+            missing = [name for name in required if name not in entries]
             if missing:
                 raise ValueError(f"备份缺失 {len(missing)} 个 Markdown/图片文件，原文件未修改。")
-            metadata = json.dumps({**manifest, "drafts": group}, ensure_ascii=False, indent=2).encode()
-            sizes = [(name, entries[name].file_size) for name in sorted(files)]
-            sizes += [("manifest.json", len(metadata)), ("README.txt", len(README))]
-            size = 22 + sum(76 + 2 * len(name.encode()) + length for name, length in sizes)
-            return files, metadata, size, sum(name.startswith("assets/") for name in files)
 
-        groups, current = [], []
-        for draft in drafts:
-            candidate = current + [draft]
-            candidate_package = package(candidate)
-            if len(candidate) > MAX_DRAFTS or candidate_package[2] > max_bytes or candidate_package[3] > MAX_IMAGES:
-                if current:
-                    groups.append(current)
-                current = [draft]
-                single = package(current)
-                if single[2] > max_bytes or single[3] > MAX_IMAGES:
+            for name in required - checked_images:
+                if name.startswith("assets/"):
+                    with archive.open(entries[name]) as image:
+                        validate_image(name, image.read(12), entries[name].file_size)
+                    checked_images.add(name)
+
+            # Each line of a draft sits four spaces inside the drafts array.
+            # The first adds the opening newline and final newline + two spaces.
+            row = encoded(draft)
+            row_bytes = len(row) + 4 * (1 + row.count(b"\n"))
+            while True:
+                added = required - files
+                new_size = size + row_bytes + (2 if current else 4) + sum(
+                    stored_size(name, entries[name].file_size) for name in added
+                )
+                new_images = image_count + sum(name.startswith("assets/") for name in added)
+                if len(current) < MAX_DRAFTS and new_size <= max_bytes and new_images <= MAX_IMAGES:
+                    current.append(draft)
+                    files.update(added)
+                    size, image_count = new_size, new_images
+                    break
+                if not current:
                     raise ValueError("单篇草稿连同引用图片超过分包上限（32 MB / 1000 张图片），请在本地人工拆分内容。")
-            else:
-                current = candidate
+                groups.append((current, files))
+                current, files = [], set()
+                size, image_count = base, 0
         if current:
-            groups.append(current)
+            groups.append((current, files))
         # Validate CRCs before writing any output. Keep all filesystem writes
         # separate from the input ZIP and never overwrite earlier split results.
         if archive.testzip() is not None:
             raise ValueError("备份 CRC 校验失败。")
         output_dir.mkdir(parents=True, exist_ok=False)
         outputs = []
-        for index, group in enumerate(groups, 1):
-            files, metadata, _, _ = package(group)
+        for index, (group, files) in enumerate(groups, 1):
+            metadata = encoded({**manifest, "drafts": group})
             destination = output_dir / f"backup-part-{index:03d}.zip"
             def content():
                 for name in sorted(files):

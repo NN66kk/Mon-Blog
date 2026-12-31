@@ -94,5 +94,6 @@ test("normalizes case and repeated whitespace for searching", () => {
 
 test("matches Chinese directory text by substring", () => {
   assert.equal(tocTextMatchesQuery("创作背景故事", "背景"), true);
+  assert.equal(tocTextMatchesQuery("ＡＩ 编程", "ai"), true);
   assert.equal(tocTextMatchesQuery("歌词", "背景"), false);
 });

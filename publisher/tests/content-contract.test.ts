@@ -7,6 +7,7 @@ import { composeMarkdown, splitMarkdown } from '../lib/content';
 import { metadataForArticle, portableImages } from '../lib/management';
 import { BLOG, REPO, COLLECTIONS, validPath, articleUrl } from '../lib/content';
 import contract from '../lib/blog-contract.json';
+import legacyTitles from '../lib/legacy-titles.json';
 import pathCases from './fixtures/path-cases.json';
 
 void test('publisher mirrors shared routes, collections and publishing boundaries', () => {
@@ -153,4 +154,37 @@ void test('portable images keep external, private, fragment and unsupported URLs
     portableImages('![relative](image.png)'),
     '![relative](image.png)',
   );
+});
+
+void test('article titles follow editorial labels only when an author did not supply a name', () => {
+  for (const [path, title] of Object.entries(legacyTitles)) {
+    assert.equal(metadataForArticle(path, '正文').title, title);
+    assert.equal(metadataForArticle(path, '# 手写标题\n').title, '手写标题');
+    assert.equal(metadataForArticle(path, '---\ntitle: 作者标题\n---\n# 手写标题').title, '作者标题');
+  }
+  assert.equal(metadataForArticle('docs/B-Notes/engage词义辨析.md', '').title, 'Engage词义辨析');
+  assert.equal(metadataForArticle('docs/A-Life/reading-list_notes.md', '').title, 'Reading list notes');
+  assert.equal(metadataForArticle('docs/A-Life/MacBook-Pro.md', '').title, 'MacBook Pro');
+});
+
+void test('metadata titles skip comments in indented and nested fenced samples', () => {
+  const path = 'docs/A-Life/some-notes.md';
+  const code = [
+    '````markdown', '```python', '# title in a sample', '```',
+    '```` still in the sample', '# another comment', '`````',
+    '    # indented code', '~~~sh', '# shell comment', '~~~', '',
+  ].join('\n');
+  assert.equal(metadataForArticle(path, code).title, 'Some notes');
+  assert.equal(metadataForArticle(path, code + '  # 实际标题 ###\n').title, '实际标题');
+});
+
+void test('empty YAML and trailing spaces do not consume Markdown sections', () => {
+  const body = '正文\r\n\r\n---\r\n下一段';
+  for (const front of ['---\n---\n', '\uFEFF--- \r\n---  \r\n', '---\n\n---\n']) {
+    const parsed = splitMarkdown(front + body);
+    assert.equal(parsed.body, body);
+    assert.deepEqual(parsed.data, {});
+  }
+  assert.equal(splitMarkdown('---\n正文').body, '---\n正文');
+  assert.equal(splitMarkdown('---\ntitle: 标题\n---').data.title, '标题');
 });

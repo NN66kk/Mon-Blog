@@ -1,6 +1,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { trackInstantNavigation } = require("../docs/javascripts/site-ui.js");
+const { trackInstantNavigation, dismissMobilePanels } = require("../docs/javascripts/site-ui.js");
+
+test("desktop layout, search and navigation release both mobile scroll locks, even after detachment", () => {
+  const classes = new Set(["site-menu-open", "article-toc-open", "layout-article"]);
+  const menu = new EventTarget();
+  let closed = 0;
+  menu.addEventListener("garden-dismiss", () => closed++);
+  dismissMobilePanels({
+    querySelector: selector => selector.includes("menu-panel") ? menu : null,
+    body: { classList: { remove: (...names) => names.forEach(name => classes.delete(name)) } },
+  });
+  assert.deepEqual([...classes], ["layout-article"]);
+  assert.equal(closed, 1);
+});
 
 function browser() {
   const location = new URL("https://example.test/blog/");

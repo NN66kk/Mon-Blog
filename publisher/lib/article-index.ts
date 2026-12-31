@@ -1,9 +1,14 @@
 import { articleUrl, REPO } from './content';
-import { ApiError, type GitCall } from './github';
+import {
+  ApiError,
+  gitObject,
+  readRepositoryTree,
+  type GitFile,
+  type GitCall,
+} from './github';
 import { managedPath, metadataForArticle } from './management';
 
 type ArticleReference = { path: string; sha: string };
-type TreeEntry = ArticleReference & { type: string };
 type ArticleMetadata = ReturnType<typeof metadataForArticle>;
 type ArticleCacheRecord = {
   id: string;
@@ -41,24 +46,46 @@ async function inBatches<T>(
 }
 
 export function createArticleIndex({ db, getAccount }: IndexDependencies) {
+  // Read a whole request in one query. Invalid legacy tag data invalidates
+  // only its own row and will be repaired by the next ordinary refresh.
+  async function readCache(owner: string, paths?: string[]) {
+    const sql = 'SELECT * FROM article_cache WHERE owner=?';
+    const statement = paths
+      ? db
+          .prepare(sql + ' AND path IN (SELECT value FROM json_each(?))')
+          .bind(owner, JSON.stringify(paths))
+      : db.prepare(sql).bind(owner);
+    const cached = await statement.all<ArticleCacheRecord>();
+    const cache = new Map<
+      string,
+      Omit<ArticleCacheRecord, 'tags'> & { tags: string[] }
+    >();
+    for (const row of cached.results) {
+      let tags: unknown;
+      try {
+        tags = JSON.parse(row.tags);
+      } catch {
+        continue;
+      }
+      if (Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
+        cache.set(row.path, { ...row, tags });
+    }
+    return cache;
+  }
+
   async function readCatalog(owner: string) {
     const call = await getAccount(owner);
-    const [tree, cached] = await Promise.all([
-      call(`/repos/${REPO}/git/trees/main?recursive=1`),
-      db
-        .prepare('SELECT * FROM article_cache WHERE owner=?')
-        .bind(owner)
-        .all<ArticleCacheRecord>(),
+    const [tree, cache] = await Promise.all([
+      readRepositoryTree(call),
+      readCache(owner),
     ]);
-    if (tree.truncated)
-      throw new ApiError(502, '文章目录超出读取范围，请联系管理员。');
-    const articles = (tree.tree as TreeEntry[]).filter(
+    const articles = tree.filter(
       (item) => item.type === 'blob' && managedPath(item.path),
     );
     return {
       call,
       articles,
-      cache: new Map(cached.results.map((row) => [row.path, row])),
+      cache,
     };
   }
 
@@ -73,7 +100,7 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
           ...(row
             ? {
                 title: row.title,
-                tags: JSON.parse(row.tags) as string[],
+                tags: row.tags,
                 description: row.description,
                 published_at: row.published_at,
                 updated_at: row.updated_at,
@@ -91,7 +118,9 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
     item: ArticleReference,
     requireContent: boolean,
   ): Promise<IndexResult> {
-    const remote = await call(`/repos/${REPO}/git/blobs/${item.sha}`);
+    const remote = gitObject<GitFile>(
+      await call(`/repos/${REPO}/git/blobs/${item.sha}`),
+    );
     // Web's existing empty-blob behavior differs from MCP: preserve it while
     // sharing all actual parsing and cache writes.
     if (
@@ -139,9 +168,18 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
 
   // Do not turn a successful commit into a failed publication if cache
   // storage is unavailable. list() checks the blob SHA and refresh() retries.
-  async function committed(owner: string, path: string, sha: string, markdown: string) {
+  async function committed(
+    owner: string,
+    path: string,
+    sha: string,
+    markdown: string,
+  ) {
     try {
-      await cacheMetadata(owner, { path, sha }, metadataForArticle(path, markdown));
+      await cacheMetadata(
+        owner,
+        { path, sha },
+        metadataForArticle(path, markdown),
+      );
     } catch {
       return false;
     }
@@ -161,22 +199,19 @@ export function createArticleIndex({ db, getAccount }: IndexDependencies) {
     )
       throw new ApiError(400, '文章同步参数无效。');
     const call = await getAccount(owner);
+    if (!articles.length) return [];
+    const cache = await readCache(
+      owner,
+      articles.map((item) => item.path),
+    );
     return inBatches(articles, async (item) => {
-      const old = await db
-        .prepare('SELECT sha FROM article_cache WHERE owner=? AND path=?')
-        .bind(owner, item.path)
-        .first<{ sha: string }>();
-      if (old?.sha === item.sha) {
-        const cache = await db
-          .prepare('SELECT * FROM article_cache WHERE owner=? AND path=?')
-          .bind(owner, item.path)
-          .first<ArticleCacheRecord>();
+      const row = cache.get(item.path);
+      if (row?.sha === item.sha) {
         // Preserve the web endpoint's full cached-row response shape.
         return {
-          ...cache!,
+          ...row,
           collection: item.path.split('/')[1],
           url: articleUrl(item.path),
-          tags: JSON.parse(cache!.tags) as string[],
           indexed: true,
         };
       }

@@ -1,24 +1,23 @@
-import { crc32, MAX_BACKUP_BYTES, MAX_BACKUP_DRAFTS } from './backup';
-import { validCollection, validPath } from './content';
+import {
+  crc32,
+  MAX_BACKUP_BYTES,
+  MAX_BACKUP_DRAFTS,
+  MAX_BACKUP_IMAGES,
+  restorableDraft,
+  type BackupDraft,
+} from './backup';
+import { identifyImage } from './media';
 import { exportMarkdown } from './editor-content';
 import { ApiError } from './github';
-import { IMAGE_NAME, portableImages, privateImages, UUID } from './management';
+import {
+  portableImages,
+  privateImages,
+  rewritePrivateImages,
+  UUID,
+} from './management';
 
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
-const MAX_RESTORED_TEXT_BYTES = 2 * 1024 * 1024;
-// Historical GitHub imports could exceed the normal editor save limits. Keep
-// recovery lossless while bounding the combined UTF-8 payload independently.
-function restorableText(draft: Record<string, unknown>) {
-  let bytes = 0;
-  for (const value of [draft.title, draft.body, draft.metadata]) {
-    if (typeof value !== 'string' || value.length > MAX_RESTORED_TEXT_BYTES)
-      return false;
-    bytes += encoder.encode(value).byteLength;
-    if (bytes > MAX_RESTORED_TEXT_BYTES) return false;
-  }
-  return true;
-}
 const invalid = (
   message = '备份文件损坏或格式不受支持，请选择写作室导出的原始 ZIP。',
 ): never => {
@@ -126,15 +125,6 @@ export function readStoredZip(bytes: Uint8Array) {
   return entries;
 }
 
-type RestorableDraft = {
-  id: string;
-  title: string;
-  collection: string;
-  body: string;
-  metadata: string;
-  source_path?: string | null;
-  deleted_at?: string | null;
-};
 export type BackupPreview = {
   sha256: string;
   restore_id: string;
@@ -145,33 +135,11 @@ export type BackupPreview = {
   drafts: { title: string; collection: string; was_trashed: boolean }[];
 };
 
-function imageType(bytes: Uint8Array) {
-  if (bytes.length < 12 || bytes.length > 5 * 1024 * 1024)
-    invalid('备份图片必须在 5 MB 以内。');
-  if (
-    [137, 80, 78, 71, 13, 10, 26, 10].every(
-      (byte, index) => bytes[index] === byte,
-    )
-  )
-    return { ext: 'png', mime: 'image/png' };
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
-    return { ext: 'jpg', mime: 'image/jpeg' };
-  const ascii = new TextDecoder();
-  if (/^GIF8[79]a$/.test(ascii.decode(bytes.subarray(0, 6))))
-    return { ext: 'gif', mime: 'image/gif' };
-  if (
-    ascii.decode(bytes.subarray(0, 4)) === 'RIFF' &&
-    ascii.decode(bytes.subarray(8, 12)) === 'WEBP'
-  )
-    return { ext: 'webp', mime: 'image/webp' };
-  return invalid('备份包含不支持的图片格式。');
-}
-
 function parseBackup(bytes: Uint8Array) {
   const entries = readStoredZip(bytes);
   const manifest = entries.get('manifest.json');
   if (!manifest) invalid('备份缺少有效的 manifest.json。');
-  let data: any;
+  let data: { version?: unknown; exported_at?: unknown; drafts?: unknown };
   try {
     data = JSON.parse(textDecoder.decode(manifest));
   } catch {
@@ -186,8 +154,8 @@ function parseBackup(bytes: Uint8Array) {
     typeof data.exported_at !== 'string' ||
     !Number.isFinite(Date.parse(data.exported_at))
   )
-    invalid('备份清单无效，单次恢复需要 1 至 100 篇草稿。');
-  const drafts: RestorableDraft[] = [];
+    return invalid('备份清单无效，单次恢复需要 1 至 100 篇草稿。');
+  const drafts: BackupDraft[] = [];
   const ids = new Set<string>();
   const expected = new Set([
     'manifest.json',
@@ -195,33 +163,21 @@ function parseBackup(bytes: Uint8Array) {
   ]);
   const names = new Set<string>();
   for (const draft of data.drafts) {
-    if (
-      !draft ||
-      typeof draft.id !== 'string' ||
-      !UUID.test(draft.id) ||
-      ids.has(draft.id) ||
-      !restorableText(draft) ||
-      !validCollection(draft.collection) ||
-      (draft.source_path != null &&
-        (typeof draft.source_path !== 'string' ||
-          !validPath(draft.source_path))) ||
-      (draft.deleted_at != null &&
-        (typeof draft.deleted_at !== 'string' ||
-          !Number.isFinite(Date.parse(draft.deleted_at))))
-    )
-      invalid(
+    if (!restorableDraft(draft) || ids.has(draft.id))
+      return invalid(
         '备份包含重复草稿、无效栏目，或文章标题、正文与元数据合计超过 2 MiB。',
       );
     ids.add(draft.id);
     const path = `${draft.deleted_at ? 'trash' : 'drafts'}/${draft.id}.md`;
     expected.add(path);
     const markdown = entries.get(path);
-    let portable = portableImages(draft.body, draft.source_path);
+    const portable = rewritePrivateImages(
+      portableImages(draft.body, draft.source_path),
+      (name) => `../assets/${name}`,
+    );
     for (const name of privateImages(draft.body)) {
-      if (!IMAGE_NAME.test(name)) invalid();
       names.add(name);
       expected.add(`assets/${name}`);
-      portable = portable.replaceAll(`/api/media/${name}`, `../assets/${name}`);
     }
     try {
       if (
@@ -243,14 +199,16 @@ function parseBackup(bytes: Uint8Array) {
     [...entries.keys()].some((path) => !expected.has(path))
   )
     invalid('备份文件清单不完整，或包含未被草稿引用的额外条目。');
+  if (names.size > MAX_BACKUP_IMAGES) invalid('单个备份最多 1000 张私有图片。');
   const images = [...names].map((name) => {
     const image = entries.get(`assets/${name}`);
     if (!image) return invalid('备份缺少草稿引用的私有图片。');
-    const type = imageType(image);
+    const type = identifyImage(image);
+    if (!type) return invalid('备份包含不支持的图片格式或超过 5 MB 的图片。');
     if (!name.endsWith(`.${type.ext}`)) invalid('备份图片内容与扩展名不一致。');
     return { name, data: image, ...type };
   });
-  return { drafts, images, exported_at: data.exported_at as string };
+  return { drafts, images, exported_at: data.exported_at };
 }
 
 async function hash(bytes: Uint8Array) {
@@ -366,12 +324,10 @@ export function createBackupRestoreService({
     }
     const now = new Date().toISOString();
     const statements = backup.drafts.flatMap((draft, index) => {
-      let body = portableImages(draft.body, draft.source_path);
-      for (const [original, replacement] of imageNames)
-        body = body.replaceAll(
-          `/api/media/${original}`,
-          `/api/media/${replacement}`,
-        );
+      const body = rewritePrivateImages(
+        portableImages(draft.body, draft.source_path),
+        (name) => `/api/media/${imageNames.get(name)!}`,
+      );
       return [
         db
           .prepare(
@@ -404,7 +360,7 @@ export function createBackupRestoreService({
     });
     try {
       await db.batch(statements);
-    } catch (error) {
+    } catch {
       // Concurrent confirmations share deterministic IDs. An already completed
       // batch is a successful retry, never a reason to overwrite saved edits.
       if ((await existingCount()) === ids.length) return result(true);

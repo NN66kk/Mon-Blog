@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -27,6 +27,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { DocumentLink, PreviewImage } from '@/components/studio-elements';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -51,10 +52,20 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
+import { dateForInput } from '@/lib/article-templates';
 import { BLOG, COLLECTIONS, REPO, splitMarkdown } from '@/lib/content';
-import { api, download, jobLabel, matches } from '@/lib/client-api';
+import {
+  api,
+  download,
+  errorMessage,
+  jobLabel,
+  queryMatcher,
+  uploadImage,
+  type StudioState,
+} from '@/lib/client-api';
+import { firstHeading } from '@/lib/management';
 import { needsPublicationCheck } from '@/lib/publication';
-import { draftBackup } from '@/lib/backup';
+import { draftBackup, type BackupDraft } from '@/lib/backup';
 import McpSettings from './mcp-settings';
 import BackupRestore from './backup-restore';
 
@@ -109,6 +120,18 @@ type TrashArticle = {
   state: string;
   created_at: string;
 };
+type ConnectionCheck = {
+  readable: boolean;
+  actions: boolean;
+  warning: string;
+  write_note: string;
+};
+type ArticleVersion = {
+  sha: string;
+  message: string;
+  date: string;
+  author: string;
+};
 type Confirmation = {
   title: string;
   description: string;
@@ -162,7 +185,7 @@ export default function Manager({
   const [jobs, setJobs] = useState<Job[]>([]);
   const [connection, setConnection] = useState<{ login: string } | null>(null);
   const [keyReady, setKeyReady] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(user));
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncText, setSyncText] = useState('');
@@ -189,10 +212,10 @@ export default function Manager({
     { path: string; filename: string; url: string; size: number }[]
   >([]);
   const [token, setToken] = useState('');
-  const [check, setCheck] = useState<any>(null);
+  const [check, setCheck] = useState<ConnectionCheck | null>(null);
   const [history, setHistory] = useState<{
     article: Article;
-    versions: any[];
+    versions: ArticleVersion[];
   } | null>(null);
   const [preview, setPreview] = useState<{
     url: string;
@@ -202,10 +225,17 @@ export default function Manager({
   const imageInput = useRef<HTMLInputElement>(null);
   const syncLock = useRef(false);
   const mounted = useRef(true);
+  const stateRequest = useRef(0);
+  const trashRequest = useRef(0);
+  const mediaRequest = useRef(0);
   const pollLock = useRef(false);
   const pollOffset = useRef(0);
   const title = sections.find((item) => item.id === view)!;
-  const changeView = (next: View) => {
+  function updateFilter(set: (value: string) => void, value: string) {
+    set(value);
+    setPage(1);
+  }
+  function selectView(next: View) {
     setView(next);
     setQuery('');
     setCollection('all');
@@ -213,11 +243,15 @@ export default function Manager({
     setPage(1);
     setSelected([]);
     setMobileNav(false);
+  }
+  function changeView(next: View) {
+    selectView(next);
     window.history.replaceState(null, '', `/#${next}`);
-  };
+  }
   async function loadState() {
-    const result = await api('state');
-    if (mounted.current) {
+    const request = ++stateRequest.current;
+    const result = await api<StudioState<Draft, Job>>('state');
+    if (mounted.current && request === stateRequest.current) {
       setDrafts(result.drafts);
       setJobs(result.publications);
       setConnection(result.connection);
@@ -226,8 +260,9 @@ export default function Manager({
     return result;
   }
   async function loadTrash() {
-    const result = await api('trash');
-    setTrash(result);
+    const request = ++trashRequest.current;
+    const result = await api<typeof trash>('trash');
+    if (mounted.current && request === trashRequest.current) setTrash(result);
   }
   async function syncArticles() {
     if (syncLock.current) return;
@@ -235,9 +270,10 @@ export default function Manager({
     setSyncing(true);
     setSyncText('正在读取博客目录…');
     try {
-      const result = await api('articles');
+      const result = await api<{ articles: Article[] }>('articles');
       if (!mounted.current) return;
       setArticles(result.articles);
+      let skipped = 0;
       const pending: Article[] = result.articles.filter(
         (article: Article) => !article.indexed,
       );
@@ -249,25 +285,40 @@ export default function Manager({
         setSyncText(
           `正在同步标题与标签 ${Math.min(offset + 12, pending.length)}/${pending.length}`,
         );
-        const batch = await api('article-details', 'POST', {
-          articles: pending
-            .slice(offset, offset + 12)
-            .map(({ path, sha }) => ({ path, sha })),
-        });
+        const requested = pending
+          .slice(offset, offset + 12)
+          .map(({ path, sha }) => ({ path, sha }));
+        const batch = await api<{
+          articles: (Article | { path: string; index_error: string })[];
+        }>('article-details', 'POST', { articles: requested });
         if (!mounted.current) return;
+        const details = new Map(
+          batch.articles.map((next) => [next.path, next]),
+        );
+        if (
+          details.size !== requested.length ||
+          requested.some(({ path, sha }) => {
+            const detail = details.get(path);
+            return !detail || ('sha' in detail && detail.sha !== sha);
+          })
+        )
+          throw new Error('文章索引返回不完整，请重新同步。');
+        skipped += batch.articles.filter((item) => item.index_error).length;
         setArticles((items) =>
-          items.map((item) => ({
-            ...item,
-            ...batch.articles.find((next: any) => next.path === item.path),
-          })),
+          items.map((item) => {
+            const detail = details.get(item.path);
+            return detail ? { ...item, ...detail } : item;
+          }),
         );
       }
       setSyncText(
-        `已同步 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`,
+        skipped
+          ? `有 ${skipped} 篇文章未能更新索引，请查看对应条目。`
+          : `已同步 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`,
       );
-    } catch (error: any) {
+    } catch (error) {
       if (mounted.current) {
-        setError(error.message);
+        setError(errorMessage(error));
         setSyncText('同步未完成，可稍后重试');
       }
     } finally {
@@ -275,25 +326,26 @@ export default function Manager({
       if (mounted.current) setSyncing(false);
     }
   }
-  async function loadMedia(more = false) {
+  async function loadMedia(cursor?: string | null) {
+    const request = ++mediaRequest.current;
     setMediaLoading(true);
     try {
-      const result = await api(
-        `media${more && mediaCursor ? `?cursor=${encodeURIComponent(mediaCursor)}` : ''}`,
+      const result = await api<{ media: Media[]; cursor: string | null }>(
+        `media${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
       );
-      setMedia((items) =>
-        more
-          ? [
-              ...items,
-              ...result.media.filter(
-                (item: Media) => !items.some((old) => old.name === item.name),
-              ),
-            ]
-          : result.media,
-      );
+      if (!mounted.current || request !== mediaRequest.current) return;
+      setMedia((items) => {
+        if (!cursor) return result.media;
+        const names = new Set(items.map((item) => item.name));
+        return [
+          ...items,
+          ...result.media.filter((item) => !names.has(item.name)),
+        ];
+      });
       setMediaCursor(result.cursor);
     } finally {
-      setMediaLoading(false);
+      if (mounted.current && request === mediaRequest.current)
+        setMediaLoading(false);
     }
   }
   async function work(action: () => Promise<void>, message = '') {
@@ -304,54 +356,56 @@ export default function Manager({
     try {
       await action();
       if (message) setNotice(message);
-    } catch (error: any) {
-      setError(error.message || '操作未完成，请稍后重试。');
+    } catch (error) {
+      setError(errorMessage(error));
     } finally {
       setBusy(false);
     }
   }
   useEffect(() => {
+    let active = true;
     mounted.current = true;
-    const section = window.location.hash.slice(1);
-    if (sections.some((item) => item.id === section)) setView(section as View);
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-    loadState()
-      .then((result) => {
-        if (result.connection) void syncArticles();
-      })
-      .catch((error) => setError(error.message))
-      .finally(() => setLoading(false));
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!user) return;
-    if (view === 'trash') loadTrash().catch((error) => setError(error.message));
-    if (view === 'media') loadMedia().catch((error) => setError(error.message));
-  }, [view]);
-  useEffect(() => {
-    setPage(1);
-  }, [query, collection, sort, tag, mediaFilter, mediaSource]);
-  useEffect(() => {
     const onHashChange = () => {
       const section = window.location.hash.slice(1);
-      if (sections.some((item) => item.id === section)) {
-        setView(section as View);
-        setQuery('');
-        setCollection('all');
-        setTag('all');
-        setPage(1);
-        setSelected([]);
-        setMobileNav(false);
-      }
+      const next = sections.find((item) => item.id === section);
+      if (next) selectView(next.id);
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+    queueMicrotask(() => {
+      if (!active) return;
+      onHashChange();
+      if (!user) return;
+      void loadState()
+        .then((result) => {
+          if (active && result.connection) void syncArticles();
+        })
+        .catch((error) => {
+          if (active) setError(errorMessage(error));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
+    return () => {
+      active = false;
+      mounted.current = false;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [user]);
+  useEffect(() => {
+    if (!user || (view !== 'trash' && view !== 'media')) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const load = view === 'trash' ? loadTrash : loadMedia;
+      void load().catch((error) => {
+        if (active) setError(errorMessage(error));
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [view, user]);
   useEffect(() => {
     if (!user || !jobs.some((job) => needsPublicationCheck(job.state))) return;
     const timer = setInterval(async () => {
@@ -366,13 +420,19 @@ export default function Manager({
       pollOffset.current = (index + batch.length) % waiting.length;
       try {
         const updates = await Promise.all(
-          batch.map((job) => api(`publication/${job.id}`).catch(() => job)),
+          batch.map((job) =>
+            api<Job>(`publication/${job.id}`).catch(() => job),
+          ),
         );
         if (mounted.current)
           setJobs((items) =>
-            items.map(
-              (item) => updates.find((next) => next.id === item.id) || item,
-            ),
+            items.map((item) => {
+              // A newer full refresh, including a confirmed live state, wins.
+              const index = batch.indexOf(item);
+              return index >= 0 && updates[index]?.id === item.id
+                ? updates[index]
+                : item;
+            }),
           );
       } finally {
         pollLock.current = false;
@@ -387,7 +447,7 @@ export default function Manager({
   }
   async function openArticle(article: Article) {
     await work(async () => {
-      const draft = await api('import', 'POST', { path: article.path });
+      const draft = await api<Draft>('import', 'POST', { path: article.path });
       window.location.assign(writeUrl(draft.id));
     });
   }
@@ -398,7 +458,7 @@ export default function Manager({
       label: '确认删除文章',
       match: article.title,
       run: async () => {
-        const job = await api('article-operation', 'POST', {
+        const job = await api<Job>('article-operation', 'POST', {
           id: crypto.randomUUID(),
           action: 'delete',
           path: article.path,
@@ -431,9 +491,9 @@ export default function Manager({
             });
             done++;
           }
-        } catch (error: any) {
+        } catch (error) {
           throw new Error(
-            `已移动 ${done} 篇，剩余内容未移动。${error.message}`,
+            `已移动 ${done} 篇，剩余内容未移动。${errorMessage(error)}`,
           );
         } finally {
           setSelected([]);
@@ -446,10 +506,14 @@ export default function Manager({
   async function backup(ids?: string[]) {
     await work(async () => {
       setNotice('正在准备备份…');
-      const result = await api('backup');
-      const content = ids
-        ? result.drafts.filter((draft: Draft) => ids.includes(draft.id))
-        : result.drafts;
+      const { drafts: content } = ids
+        ? await api<{ drafts: BackupDraft[] }>('backup', 'POST', { ids })
+        : await api<{ drafts: BackupDraft[] }>('backup');
+      if (ids) {
+        const received = new Set(content.map((draft) => draft.id));
+        if (received.size !== ids.length || ids.some((id) => !received.has(id)))
+          throw new Error('没有收到完整的草稿列表，备份已停止，请刷新后重试。');
+      }
       if (!content.length) throw new Error('还没有可导出的草稿。');
       const blob = await draftBackup(content, fetch, setNotice);
       download(blob, `Mon-写作室-${new Date().toISOString().slice(0, 10)}.zip`);
@@ -470,11 +534,11 @@ export default function Manager({
         throw new Error('文件开头的文章信息必须是 YAML 对象。');
       const title = String(
         parsed.data.title ||
-          parsed.body.match(/^#\s+(.+)$/m)?.[1] ||
+          firstHeading(parsed.body) ||
           file.name.replace(/\.md$/i, ''),
       );
       const id = crypto.randomUUID();
-      await api('drafts', 'POST', {
+      const receipt = await api<{ revision: number }>('drafts', 'POST', {
         id,
         title,
         collection: 'D-Orginals',
@@ -482,56 +546,86 @@ export default function Manager({
         metadata: parsed.metadata,
         revision: 0,
       });
+      if (receipt.revision !== 1)
+        throw new Error('未能确认导入结果，请刷新草稿箱核对。');
       window.location.assign(writeUrl(id));
     });
   }
   async function uploadMedia(file: File) {
     await work(async () => {
-      const form = new FormData();
-      form.append('file', file);
-      const result = await fetch('/api/upload', { method: 'POST', body: form });
-      const value: any = await result.json();
-      if (!result.ok) throw new Error(value.error);
+      await uploadImage(file);
       await loadMedia();
-      setMediaFilter('active');
+      updateFilter(setMediaFilter, 'active');
       setNotice('图片已上传。写文章时可从图片库插入。');
     });
   }
-  const articleTags = [
-    ...new Set(articles.flatMap((item) => item.tags)),
-  ].sort();
-  const filteredArticles = articles
-    .filter(
-      (item) =>
-        (collection === 'all' || item.collection === collection) &&
-        (tag === 'all' || item.tags.includes(tag)) &&
-        matches(query, item.title, item.path, item.description, ...item.tags),
-    )
-    .sort((a, b) =>
-      sort === 'title'
-        ? a.title.localeCompare(b.title, 'zh-CN')
-        : (sort === 'oldest' ? 1 : -1) *
-          (a.published_at || '').localeCompare(b.published_at || ''),
-    );
-  const filteredDrafts = drafts
-    .filter(
-      (item) =>
-        (collection === 'all' || item.collection === collection) &&
-        matches(query, item.title),
-    )
-    .sort((a, b) =>
-      sort === 'title'
-        ? a.title.localeCompare(b.title, 'zh-CN')
-        : (sort === 'oldest' ? 1 : -1) *
-          a.updated_at.localeCompare(b.updated_at),
-    );
-  const filteredMedia = media.filter(
-    (item) =>
-      (mediaFilter === 'trash'
-        ? Boolean(item.archived_at)
-        : !item.archived_at &&
-          (mediaFilter !== 'unused' || !item.references.length)) &&
-      matches(query, item.filename),
+  const match = useMemo(() => queryMatcher(query), [query]);
+  const articleTags = useMemo(
+    () => [...new Set(articles.flatMap((item) => item.tags))].sort(),
+    [articles],
+  );
+  const datedArticles = useMemo(
+    () =>
+      articles.map((item) => ({
+        ...item,
+        publishedLocal: dateForInput(item.published_at),
+      })),
+    [articles],
+  );
+  const filteredArticles = useMemo(
+    () =>
+      datedArticles
+        .filter(
+          (item) =>
+            (collection === 'all' || item.collection === collection) &&
+            (tag === 'all' || item.tags.includes(tag)) &&
+            match(item.title, item.path, item.description, ...item.tags),
+        )
+        .sort((a, b) => {
+          if (sort === 'title') return a.title.localeCompare(b.title, 'zh-CN');
+          if (!a.publishedLocal || !b.publishedLocal)
+            return (
+              Number(Boolean(b.publishedLocal)) -
+              Number(Boolean(a.publishedLocal))
+            );
+          return (
+            (sort === 'oldest' ? 1 : -1) *
+            a.publishedLocal.localeCompare(b.publishedLocal)
+          );
+        }),
+    [datedArticles, collection, tag, match, sort],
+  );
+  const filteredDrafts = useMemo(
+    () =>
+      drafts
+        .filter(
+          (item) =>
+            (collection === 'all' || item.collection === collection) &&
+            match(item.title),
+        )
+        .sort((a, b) =>
+          sort === 'title'
+            ? a.title.localeCompare(b.title, 'zh-CN')
+            : (sort === 'oldest' ? 1 : -1) *
+              a.updated_at.localeCompare(b.updated_at),
+        ),
+    [drafts, collection, match, sort],
+  );
+  const filteredMedia = useMemo(
+    () =>
+      media.filter(
+        (item) =>
+          (mediaFilter === 'trash'
+            ? Boolean(item.archived_at)
+            : !item.archived_at &&
+              (mediaFilter !== 'unused' || !item.references.length)) &&
+          match(item.filename),
+      ),
+    [media, mediaFilter, match],
+  );
+  const filteredAssets = useMemo(
+    () => blogAssets.filter((item) => match(item.filename, item.path)),
+    [blogAssets, match],
   );
   const resultCount =
     view === 'articles'
@@ -539,9 +633,7 @@ export default function Manager({
       : view === 'drafts'
         ? filteredDrafts.length
         : view === 'media' && mediaSource === 'blog'
-          ? blogAssets.filter((item) =>
-              matches(query, item.filename, item.path),
-            ).length
+          ? filteredAssets.length
           : view === 'media'
             ? filteredMedia.length
             : 0;
@@ -554,7 +646,7 @@ export default function Manager({
     <NativeSelect
       aria-label="筛选栏目"
       value={collection}
-      onChange={(event) => setCollection(event.target.value)}
+      onChange={(event) => updateFilter(setCollection, event.target.value)}
     >
       <NativeSelectOption value="all">全部栏目</NativeSelectOption>
       {COLLECTIONS.map((item) => (
@@ -574,17 +666,17 @@ export default function Manager({
   );
   const navContents = (
     <>
-      <a className="manager-brand" href="/">
+      <DocumentLink className="manager-brand" href="/">
         <span>文</span>
         <div>
           <strong>Mon 的写作室</strong>
           <small>数字花园 · 管理</small>
         </div>
-      </a>
-      <a className="manager-compose" href="/write">
+      </DocumentLink>
+      <DocumentLink className="manager-compose" href="/write">
         <Plus size={19} />
         写一篇新文章
-      </a>
+      </DocumentLink>
       <nav aria-label="写作室导航">
         {sections.map((item) => (
           <button
@@ -656,10 +748,10 @@ export default function Manager({
               <Link2 size={16} />
               {connection ? '博客已连接' : '连接博客'}
             </button>
-            <a className="manager-new-link" href="/write">
+            <DocumentLink className="manager-new-link" href="/write">
               <Plus size={17} />
               新文章
-            </a>
+            </DocumentLink>
           </div>
         </header>
         {error && (
@@ -676,7 +768,7 @@ export default function Manager({
           </div>
         )}
         {notice && (
-          <div className="manager-message" role="status">
+          <output className="manager-message">
             <span>{notice}</span>
             <Button
               variant="ghost"
@@ -686,18 +778,18 @@ export default function Manager({
             >
               <X size={16} />
             </Button>
-          </div>
+          </output>
         )}
         {!user ? (
           empty(
             '登录你的写作室',
             '登录后管理私人草稿、博客文章和图片。',
-            <a
+            <DocumentLink
               className="manager-compose"
               href="/signin-with-chatgpt?return_to=/"
             >
               使用 ChatGPT 登录
-            </a>,
+            </DocumentLink>,
           )
         ) : loading ? (
           <div className="manager-empty">
@@ -711,7 +803,7 @@ export default function Manager({
                 <div className="manager-collection-strip">
                   <button
                     className={collection === 'all' ? 'active' : ''}
-                    onClick={() => setCollection('all')}
+                    onClick={() => updateFilter(setCollection, 'all')}
                   >
                     <span>全部</span>
                     <strong>
@@ -722,7 +814,7 @@ export default function Manager({
                     <button
                       className={collection === item.id ? 'active' : ''}
                       key={item.id}
-                      onClick={() => setCollection(item.id)}
+                      onClick={() => updateFilter(setCollection, item.id)}
                     >
                       <span>
                         <i>{item.mark}</i>
@@ -749,7 +841,9 @@ export default function Manager({
                           : '搜索草稿标题…'
                       }
                       value={query}
-                      onChange={(event) => setQuery(event.target.value)}
+                      onChange={(event) =>
+                        updateFilter(setQuery, event.target.value)
+                      }
                     />
                   </div>
                   {collectionSelect}
@@ -757,7 +851,9 @@ export default function Manager({
                     <NativeSelect
                       aria-label="筛选标签"
                       value={tag}
-                      onChange={(event) => setTag(event.target.value)}
+                      onChange={(event) =>
+                        updateFilter(setTag, event.target.value)
+                      }
                     >
                       <NativeSelectOption value="all">
                         全部标签
@@ -772,7 +868,9 @@ export default function Manager({
                   <NativeSelect
                     aria-label="排序方式"
                     value={sort}
-                    onChange={(event) => setSort(event.target.value)}
+                    onChange={(event) =>
+                      updateFilter(setSort, event.target.value)
+                    }
                   >
                     <NativeSelectOption value="newest">
                       最近优先
@@ -852,12 +950,18 @@ export default function Manager({
                       </button>
                       <div className="manager-article-meta">
                         <span>{collectionName(article.collection)}</span>
-                        <time>{day(article.published_at)}</time>
+                        {article.publishedLocal ? (
+                          <time dateTime={article.publishedLocal.slice(0, 10)}>
+                            {article.publishedLocal.slice(0, 10)}
+                          </time>
+                        ) : (
+                          <span>未设置日期</span>
+                        )}
                         {article.tags.slice(0, 3).map((tag) => (
                           <button
                             className="manager-tag"
                             key={tag}
-                            onClick={() => setTag(tag)}
+                            onClick={() => updateFilter(setTag, tag)}
                           >
                             {tag}
                           </button>
@@ -896,7 +1000,9 @@ export default function Manager({
                         disabled={busy}
                         onClick={() =>
                           void work(async () => {
-                            const result = await api(
+                            const result = await api<{
+                              versions: ArticleVersion[];
+                            }>(
                               `article-history?path=${encodeURIComponent(article.path)}`,
                             );
                             setHistory({ article, versions: result.versions });
@@ -1010,12 +1116,12 @@ export default function Manager({
                       }
                     />
                     <div className="manager-article-content">
-                      <a
+                      <DocumentLink
                         className="manager-title-link"
                         href={writeUrl(draft.id)}
                       >
                         {draft.title || '未命名草稿'}
-                      </a>
+                      </DocumentLink>
                       <div className="manager-article-meta">
                         <span>{collectionName(draft.collection)}</span>
                         <time>{day(draft.updated_at)}</time>
@@ -1025,13 +1131,13 @@ export default function Manager({
                       </div>
                     </div>
                     <div className="manager-row-actions">
-                      <a
+                      <DocumentLink
                         className="manager-outline-link"
                         href={writeUrl(draft.id)}
                       >
                         <Pencil size={15} />
                         继续写
-                      </a>
+                      </DocumentLink>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -1079,10 +1185,10 @@ export default function Manager({
                   empty(
                     '这里还没有草稿',
                     '写下新想法，或从博客文章中打开一篇继续修改。',
-                    <a className="manager-compose" href="/write">
+                    <DocumentLink className="manager-compose" href="/write">
                       <Plus size={17} />
                       开始写作
-                    </a>,
+                    </DocumentLink>,
                   )}
               </section>
             )}
@@ -1091,7 +1197,7 @@ export default function Manager({
                 <div className="manager-subnav">
                   <button
                     className={mediaSource === 'private' ? 'active' : ''}
-                    onClick={() => setMediaSource('private')}
+                    onClick={() => updateFilter(setMediaSource, 'private')}
                   >
                     写作室图片
                   </button>
@@ -1099,10 +1205,16 @@ export default function Manager({
                     className={mediaSource === 'blog' ? 'active' : ''}
                     disabled={!connection || busy}
                     onClick={() => {
-                      setMediaSource('blog');
+                      updateFilter(setMediaSource, 'blog');
                       if (!blogAssets.length)
                         void work(async () =>
-                          setBlogAssets((await api('blog-assets')).assets),
+                          setBlogAssets(
+                            (
+                              await api<{ assets: typeof blogAssets }>(
+                                'blog-assets',
+                              )
+                            ).assets,
+                          ),
                         );
                     }}
                   >
@@ -1116,7 +1228,9 @@ export default function Manager({
                       aria-label="搜索图片"
                       placeholder="搜索图片文件名…"
                       value={query}
-                      onChange={(event) => setQuery(event.target.value)}
+                      onChange={(event) =>
+                        updateFilter(setQuery, event.target.value)
+                      }
                     />
                   </div>
                   {mediaSource === 'private' && (
@@ -1124,7 +1238,9 @@ export default function Manager({
                       <NativeSelect
                         aria-label="图片状态"
                         value={mediaFilter}
-                        onChange={(event) => setMediaFilter(event.target.value)}
+                        onChange={(event) =>
+                          updateFilter(setMediaFilter, event.target.value)
+                        }
                       >
                         <NativeSelectOption value="active">
                           可用图片
@@ -1160,7 +1276,7 @@ export default function Manager({
                             onClick={() => setPreview(item)}
                             aria-label={`预览 ${item.filename}`}
                           >
-                            <img
+                            <PreviewImage
                               src={item.url}
                               alt={item.filename}
                               loading="lazy"
@@ -1209,7 +1325,7 @@ export default function Manager({
                                 onClick={() =>
                                   void work(async () => {
                                     await navigator.clipboard.writeText(
-                                      `![${item.filename.replace(/[\[\]\\\r\n]/g, '')}](${item.url})`,
+                                      `![${item.filename.replace(/[[\]\\\r\n]/g, '')}](${item.url})`,
                                     );
                                   }, '已复制图片引用。')
                                 }
@@ -1264,18 +1380,14 @@ export default function Manager({
                           </div>
                         </article>
                       ))
-                    : slice(
-                        blogAssets.filter((item) =>
-                          matches(query, item.filename, item.path),
-                        ),
-                      ).map((item) => (
+                    : slice(filteredAssets).map((item) => (
                         <article className="manager-media-card" key={item.path}>
                           <button
                             className="manager-media-preview"
                             onClick={() => setPreview(item)}
                             aria-label={`预览 ${item.filename}`}
                           >
-                            <img
+                            <PreviewImage
                               src={item.url}
                               alt={item.filename}
                               loading="lazy"
@@ -1302,7 +1414,7 @@ export default function Manager({
                   <Button
                     variant="outline"
                     disabled={mediaLoading}
-                    onClick={() => void work(() => loadMedia(true))}
+                    onClick={() => void work(() => loadMedia(mediaCursor))}
                   >
                     加载更多图片
                   </Button>
@@ -1322,7 +1434,7 @@ export default function Manager({
                           needsPublicationCheck(job.state),
                         );
                         for (const job of pending.slice(0, 10))
-                          await api(`publication/${job.id}`);
+                          await api<Job>(`publication/${job.id}`);
                         await loadState();
                       })
                     }
@@ -1381,7 +1493,9 @@ export default function Manager({
                           </a>
                           {job.state === 'failed' &&
                             !job.draft_id.startsWith('operation:') && (
-                              <a href={writeUrl(job.draft_id)}>返回草稿处理</a>
+                              <DocumentLink href={writeUrl(job.draft_id)}>
+                                返回草稿处理
+                              </DocumentLink>
                             )}
                         </div>
                       </div>
@@ -1468,7 +1582,7 @@ export default function Manager({
                               description: `「${item.title}」会恢复到原来的博客地址，并触发一次公开部署。原路径如果已有新文章，恢复会停止。`,
                               label: '恢复到博客',
                               run: async () => {
-                                const job = await api(
+                                const job = await api<Job>(
                                   'article-operation',
                                   'POST',
                                   {
@@ -1587,7 +1701,13 @@ export default function Manager({
                       disabled={busy || !connection}
                       onClick={() =>
                         void work(async () =>
-                          setCheck(await api('connection-check', 'POST', {})),
+                          setCheck(
+                            await api<ConnectionCheck>(
+                              'connection-check',
+                              'POST',
+                              {},
+                            ),
+                          ),
                         )
                       }
                     >
@@ -1614,7 +1734,9 @@ export default function Manager({
                     <h2>保留一份自己的备份</h2>
                     <p>
                       导出全部草稿、回收站草稿和引用的私有图片，打包成一个 ZIP
-                      文件。单包最多 32 MB、100 篇草稿；超过时请在草稿箱选择文章分批备份。已发布文章的历史版本保存在 GitHub。
+                      文件。单包最多 32 MB、100
+                      篇草稿；超过时请在草稿箱选择文章分批备份。已发布文章的历史版本保存在
+                      GitHub。
                     </p>
                     <Button disabled={busy} onClick={() => void backup()}>
                       <Download size={17} />
@@ -1629,7 +1751,12 @@ export default function Manager({
                       打开博客仓库 <ArrowUpRight size={15} />
                     </a>
                   </section>
-                  <BackupRestore disabled={busy} onRestored={loadState} />
+                  <BackupRestore
+                    disabled={busy}
+                    onRestored={async () => {
+                      await loadState();
+                    }}
+                  />
                   <section className="manager-panel">
                     <h2>从 Markdown 开始</h2>
                     <p>
@@ -1790,10 +1917,14 @@ export default function Manager({
                   disabled={busy}
                   onClick={() =>
                     void work(async () => {
-                      const draft = await api('article-version', 'POST', {
-                        path: history.article.path,
-                        sha: version.sha,
-                      });
+                      const draft = await api<Draft>(
+                        'article-version',
+                        'POST',
+                        {
+                          path: history.article.path,
+                          sha: version.sha,
+                        },
+                      );
                       window.location.assign(writeUrl(draft.id));
                     })
                   }
@@ -1819,7 +1950,13 @@ export default function Manager({
             <DialogTitle>{preview?.filename}</DialogTitle>
             <DialogDescription>图片预览</DialogDescription>
           </DialogHeader>
-          {preview && <img src={preview.url} alt={preview.filename} />}
+          {preview && (
+            <PreviewImage
+              src={preview.url}
+              alt={preview.filename}
+              loading="eager"
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

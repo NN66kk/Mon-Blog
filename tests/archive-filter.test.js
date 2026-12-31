@@ -9,6 +9,8 @@ const {
 
 test("normalizes width, case and whitespace for archive search", () => {
   assert.equal(normalizeArchiveText("  ＡＩ   QuickAdd  "), "ai quickadd");
+  assert.equal(archiveEntryMatches({ searchText: "信息\u200b茧房" }, "信息茧房"), true);
+  assert.equal(archiveEntryMatches({ normalized: "ai", normalizedTopics: ["ai 编程"] }, "ＡＩ", "", "AI 编程"), true);
 });
 
 test("splits a multi-term archive query", () => {
@@ -60,4 +62,13 @@ test("exact topics intersect collection and query without matching unrelated wor
   assert.equal(archiveEntryMatches(entry, "AI", "B", "AI 编程"), false);
   assert.equal(archiveEntryMatches({...entry, searchText: "用AI编程"}, "AI", "B"), true);
   assert.equal(archiveEntryMatches(entry, "", "D", "AI 编程"), false);
+});
+
+test("a missing or malformed topic list does not break text search", () => {
+  for (const topics of ["[bad", null, {}, "null", [false, null, { toString: 1 }]]) {
+    const entry = { searchText: "文章", topics };
+    assert.equal(archiveEntryMatches(entry, "文章"), true);
+    assert.equal(archiveEntryMatches(entry, "文章", "", "主题"), false);
+  }
+  assert.equal(archiveEntryMatches({ topics: '["ＡＩ", null]' }, "", "", "AI"), true);
 });

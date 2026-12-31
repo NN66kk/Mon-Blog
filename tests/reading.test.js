@@ -59,9 +59,11 @@ test("guide deep links open one panel and retain native modified clicks", () => 
   assert.equal(panels[1].hidden, false);
 });
 
-function openArticle({memory = true, tracked = true, fragment = "", initialY = 0, font} = {}) {
+function openArticle({memory = true, tracked = true, fragment = "", initialY = 0, font,
+  height = 2000, previous, blocked = false} = {}) {
   const location = new URL("https://example.test/blog/note/" + fragment);
   const saved = new Map([["mon:/blog/settings", JSON.stringify({memory, font})]]);
+  if (previous) saved.set("mon:/blog/reading", JSON.stringify([{path: location.pathname, title: "测试文章", ...previous}]));
   const window = new EventTarget();
   const document = new EventTarget();
   const nodes = new Map();
@@ -82,13 +84,17 @@ function openArticle({memory = true, tracked = true, fragment = "", initialY = 0
   node("#reader-options").querySelectorAll = selector => selector === "[data-option]" ? [fontGroup] : [];
   const body = node("[data-post-body]");
   let y = initialY;
-  body.getBoundingClientRect = () => ({top: 180 - y, bottom: 2180 - y, height: 2000});
+  body.getBoundingClientRect = () => ({top: 180 - y, bottom: 180 + height - y, height});
   body.children = [0,1,2,3].map(i => ({
     getBoundingClientRect: () => ({top: 180 + i * 500 - y, height: 500}),
   }));
+  window.scrollBy = ({top}) => { y += top; };
   run("reading.js", {window, document, location, innerHeight: 640,
     requestAnimationFrame: fn => fn(),
-    localStorage: { getItem: key => saved.get(key) ?? null, setItem: (k,v) => saved.set(k,v) }});
+    localStorage: { getItem: key => saved.get(key) ?? null, setItem: (k,v) => {
+      if (blocked) throw new Error("unavailable");
+      saved.set(k,v);
+    } }});
   return {
     read: () => JSON.parse(saved.get("mon:/blog/reading") || "[]"),
     font: () => node(".md-content__inner").dataset.font,
@@ -96,18 +102,57 @@ function openArticle({memory = true, tracked = true, fragment = "", initialY = 0
     scroll(value) { y = value; window.dispatchEvent(new Event("scroll")); },
     flush: () => window.dispatchEvent(new Event("pagehide")),
     clear: () => node("[data-clear-history]").dispatchEvent(new Event("click")),
+    resume() { node("[data-resume]").dispatchEvent(new Event("click")); return y; },
+    toggle(checked) {
+      node("[data-memory]").checked = checked;
+      node("[data-memory]").dispatchEvent(new Event("change"));
+      return node("[data-reader-status]").textContent;
+    },
+    external(key, value) {
+      if (!key) saved.clear();
+      else saved.set("mon:/blog/" + key, JSON.stringify(value));
+      window.dispatchEvent(Object.assign(new Event("storage"), {key: key && "mon:/blog/" + key}));
+    },
     location,
   };
 }
 
 test("default and reset select WenKai while saved fonts survive page load", () => {
   assert.equal(openArticle().font(), "wenkai");
+  assert.equal(openArticle({font: "obsolete"}).font(), "wenkai");
   for (const font of ["song", "sans"]) {
     const page = openArticle({font});
     assert.equal(page.font(), font);
     page.reset();
     assert.equal(page.font(), "wenkai");
   }
+});
+
+test("short articles can finish on scroll and corrupt paragraph locations fall back to progress", () => {
+  const short = openArticle({height: 550});
+  short.scroll(115);
+  short.flush();
+  assert.equal(short.read()[0].progress, 1);
+  for (const index of ["length", "constructor", -1, 27]) {
+    const page = openArticle({previous: {progress: .4, index, count: 4, fraction: .8}});
+    assert.equal(page.resume(), 900);
+  }
+  assert.equal(openArticle({previous: {progress: .4, index: 1, count: 4, fraction: .8}}).resume(), 1000);
+});
+
+test("storage failures stay visible and other tabs cannot resurrect cleared reading records", () => {
+  assert.match(openArticle({blocked: true}).toggle(false), /只在本页生效/);
+  const page = openArticle();
+  page.scroll(900);
+  page.external("settings", {memory: false});
+  page.external("settings", {memory: true});
+  page.flush();
+  assert.equal(page.read()[0].progress, 0);
+  page.scroll(800);
+  page.external(null);
+  page.scroll(1200);
+  page.flush();
+  assert.deepEqual(page.read(), []);
 });
 
 test("record an initial TOC jump even when it precedes the first scroll event", () => {

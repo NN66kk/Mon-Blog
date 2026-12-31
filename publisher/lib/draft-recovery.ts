@@ -1,11 +1,25 @@
 import type { DraftInput } from './draft-store';
 import { validCollection } from './content';
+import { portableImages } from './management';
 
 export type LocalDraft = DraftInput & {
   source_path?: string | null;
   filename?: string | null;
   base_sha?: string | null;
 };
+// A copy is always a new private document. Never carry through a live
+// article path, publication baseline, or filename when recovering edits.
+export function independentDraft(source: LocalDraft): LocalDraft {
+  return {
+    id: crypto.randomUUID(),
+    revision: 0,
+    title: source.title,
+    collection: source.collection,
+    metadata: source.metadata,
+    body: portableImages(source.body, source.source_path),
+  };
+}
+
 export type Recovery = {
   draft: LocalDraft;
   key: string;

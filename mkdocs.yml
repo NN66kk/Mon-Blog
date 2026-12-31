@@ -94,6 +94,7 @@ extra_css:
   - css/00-tokens.css
   - css/10-shell.css
   - css/20-components.css
+  - assets/diagrams/mermaid.css
   - css/30-article.css
   - css/40-home.css
   - css/50-archive.css

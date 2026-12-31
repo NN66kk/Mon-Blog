@@ -19,6 +19,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
+import { responseObject } from '@/lib/client-api';
 import type { McpKeySummary, McpScope } from '@/lib/mcp-keys';
 
 const scopeName: Record<McpScope, string> = {
@@ -35,6 +36,7 @@ async function request<T>(path = '', body?: unknown): Promise<T> {
   const response = await fetch(`/api/mcp-keys${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     cache: 'no-store',
+    redirect: 'error',
     credentials: 'same-origin',
     ...(body === undefined
       ? {}
@@ -43,19 +45,15 @@ async function request<T>(path = '', body?: unknown): Promise<T> {
           body: JSON.stringify(body),
         }),
   });
-  const data = await response
-    .json()
-    .catch(() => ({ error: '服务暂时无法响应，请稍后重试。' }));
-  if (!response.ok) {
-    const message =
-      data &&
-      typeof data === 'object' &&
-      'error' in data &&
-      typeof data.error === 'string'
-        ? data.error
-        : '密钥操作未完成，请稍后重试。';
-    throw new Error(message);
-  }
+  const data = await responseObject(response);
+  if (
+    body === undefined
+      ? !Array.isArray(data.keys)
+      : !data.record ||
+        typeof data.record !== 'object' ||
+        (!path && typeof data.key !== 'string')
+  )
+    throw new Error('密钥服务返回的数据不完整，请刷新后确认操作结果。');
   return data as T;
 }
 
@@ -196,8 +194,8 @@ export default function McpSettings() {
           客户端也可使用下面的地址，按提示登录拥有此写作室的账号。
           该连接可以读取内容、编辑草稿和发布文章，沿用网页中的博客连接。
         </p>
-        <label className="manager-field" htmlFor="mcp-oauth-url">
-          登录授权服务地址
+        <div className="manager-field">
+          <label htmlFor="mcp-oauth-url">登录授权服务地址</label>
           <div className="flex min-w-0 gap-2">
             <Input
               id="mcp-oauth-url"
@@ -208,6 +206,7 @@ export default function McpSettings() {
             <Button
               type="button"
               variant="outline"
+              aria-label="复制登录授权服务地址"
               disabled={loading}
               onClick={() =>
                 void copy(oauthEndpoint, '已复制登录授权服务地址。')
@@ -217,7 +216,7 @@ export default function McpSettings() {
               复制
             </Button>
           </div>
-        </label>
+        </div>
         <p className="manager-field-help">
           这种方式无需生成下方的 API Key，也无需保持写作室网页打开。
         </p>
@@ -236,8 +235,8 @@ export default function McpSettings() {
       {notice && (
         <output className="mb-4 block text-sm text-primary">{notice}</output>
       )}
-      <label className="manager-field" htmlFor="mcp-server-url">
-        API Key 服务地址
+      <div className="manager-field">
+        <label htmlFor="mcp-server-url">API Key 服务地址</label>
         <div className="flex min-w-0 gap-2">
           <Input
             id="mcp-server-url"
@@ -248,6 +247,7 @@ export default function McpSettings() {
           <Button
             type="button"
             variant="outline"
+            aria-label="复制API Key 服务地址"
             disabled={loading}
             onClick={() => void copy(endpoint, '已复制 MCP 服务地址。')}
           >
@@ -255,7 +255,7 @@ export default function McpSettings() {
             复制
           </Button>
         </div>
-      </label>
+      </div>
       <div className="grid min-w-0 gap-6 lg:grid-cols-2">
         <form
           onSubmit={(event) => {

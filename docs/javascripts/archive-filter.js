@@ -8,6 +8,7 @@ function normalizeArchiveText(value) {
 
   return normalized
     .toLocaleLowerCase("zh-CN")
+    .replace(/[\u200b\u200c\u200d]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -16,17 +17,35 @@ function getArchiveQueryTokens(query) {
   return normalizeArchiveText(query).split(" ").filter(Boolean);
 }
 
+function archiveTopics(raw) {
+  try {
+    const topics = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (Array.isArray(topics)) {
+      return topics.filter(topic => typeof topic === "string").map(normalizeArchiveText);
+    }
+  } catch { /* A malformed topic list must not disable search on other cards. */ }
+  return [];
+}
+
 function archiveTextIncludes(text, token) {
   // Avoid matching AI in English words such as "plain" or "brains".
   return token === "ai" ? /(^|[^a-z])ai(?![a-z])/.test(text) : text.includes(token);
 }
 
-function archiveEntryMatches(entry, query, collection = "", topic = "") {
-  if (ARCHIVE_COLLECTIONS.has(collection) && entry.collection !== collection) return false;
-  if (topic && !(entry.topics || []).some((name) =>
-    normalizeArchiveText(name) === normalizeArchiveText(topic))) return false;
-  const text = entry.normalized || normalizeArchiveText(entry.searchText);
-  return getArchiveQueryTokens(query).every((token) => archiveTextIncludes(text, token));
+function archiveFilter(query, collection = "", topic = "") {
+  const tokens = getArchiveQueryTokens(query);
+  const subject = normalizeArchiveText(topic);
+  const byCollection = ARCHIVE_COLLECTIONS.has(collection);
+  return (entry) => {
+    if (byCollection && entry.collection !== collection) return false;
+    if (subject && !(entry.normalizedTopics || archiveTopics(entry.topics)).includes(subject)) return false;
+    const text = entry.normalized ?? normalizeArchiveText(entry.searchText);
+    return tokens.every((token) => archiveTextIncludes(text, token));
+  };
+}
+
+function archiveEntryMatches(entry, query, collection, topic) {
+  return archiveFilter(query, collection, topic)(entry);
 }
 
 function initializeArchiveFilter(root = document) {
@@ -43,7 +62,7 @@ function initializeArchiveFilter(root = document) {
   const entries = [...archive.querySelectorAll("[data-archive-card]")].map((card) => ({
     card,
     collection: card.dataset.archiveCollection,
-    topics: JSON.parse(card.dataset.topics || "[]"),
+    normalizedTopics: archiveTopics(card.dataset.topics),
     normalized: normalizeArchiveText(card.dataset.archiveSearch),
     published: card.dataset.published,
     updated: card.dataset.updated || card.dataset.published,
@@ -168,20 +187,24 @@ function initializeArchiveFilter(root = document) {
     timeline.replaceChildren(sections);
   }
 
+  let lastInput = input.value;
   function applyFilter(sync = true) {
+    lastInput = input.value;
     const counts = { "": 0 };
+    const matches = archiveFilter(input.value, "", topic.value);
     let visible = 0;
     for (const group of groups.values()) {
       for (const month of group.months.values()) month.count = 0;
     }
     for (const entry of entries) {
-      const hit = archiveEntryMatches(entry, input.value, "", topic.value);
+      const hit = matches(entry);
       if (hit) {
         counts[""]++;
         counts[entry.collection] = (counts[entry.collection] || 0) + 1;
       }
-      entry.card.hidden = !hit || Boolean(chosen && entry.collection !== chosen);
-      if (!entry.card.hidden) {
+      const hidden = !hit || Boolean(chosen && entry.collection !== chosen);
+      if (entry.card.hidden !== hidden) entry.card.hidden = hidden;
+      if (!hidden) {
         visible++;
         entry.month.count++;
       }
@@ -228,9 +251,15 @@ function initializeArchiveFilter(root = document) {
   }));
   topic.addEventListener("change", () => applyFilter());
   sort.addEventListener("change", () => { groupCards(); applyFilter(); });
-  input.addEventListener("input", () => applyFilter());
+  // Keep both the list and the shareable URL steady while the IME is composing.
+  function search(event) {
+    if (event.isComposing || input.value === lastInput) return;
+    applyFilter();
+  }
+  input.addEventListener("input", search);
+  input.addEventListener("compositionend", search);
   input.addEventListener("keydown", e => {
-    if (e.key === "Escape" && input.value) {
+    if (e.key === "Escape" && !e.isComposing && input.value) {
       e.preventDefault();
       input.value = "";
       applyFilter();

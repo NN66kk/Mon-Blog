@@ -14,9 +14,9 @@ class SplitBackupTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.source = self.root / "original.zip"
         self.image = "a1234567-1234-1234-1234-123456789012.png"
-        self.drafts = [{"id": f"a1234567-1234-1234-1234-12345678901{i}", "body": f"![image](/api/media/{self.image})", "title": f"Note {i}"} for i in range(3)]
+        self.drafts = [{"id": f"a1234567-1234-1234-1234-12345678901{i}", "body": f"![image](/api/media/{self.image})", "title": f"Note {i}", "collection": "B-Notes", "metadata": ""} for i in range(3)]
         self.manifest = {"version": 1, "exported_at": "2026-10-22T00:00:00Z", "drafts": self.drafts}
-        entries = [("manifest.json", json.dumps(self.manifest).encode()), (f"assets/{self.image}", b"original-image-bytes")]
+        entries = [("manifest.json", json.dumps(self.manifest).encode()), (f"assets/{self.image}", b"\x89PNG\r\n\x1a\noriginal-image-bytes")]
         entries += [(f"drafts/{d['id']}.md", (d["body"] + "\n" + "x" * 650).encode()) for d in self.drafts]
         write_stored(self.source, entries)
 
@@ -48,6 +48,47 @@ class SplitBackupTests(unittest.TestCase):
                 split_backup(bad, self.root / "parts")
             self.assertFalse((self.root / "parts").exists())
 
+    def test_exact_boundary_counts_utf8_and_shared_images_once(self):
+        first = split_backup(self.source, self.root / "measure")
+        size = first[0].stat().st_size
+        self.assertEqual(len(split_backup(self.source, self.root / "fits", size)), 1)
+        parts = split_backup(self.source, self.root / "smaller", size - 1)
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(all(path.stat().st_size < size for path in parts))
+
+    def test_oversized_text_and_invalid_version_fail_before_writing(self):
+        cases = [
+            {**self.manifest, "version": True},
+            {**self.manifest, "drafts": [{**self.drafts[0], "metadata": "汉" * 700000}]},
+        ]
+        for i, manifest in enumerate(cases):
+            with self.subTest(i=i):
+                file = self.root / f"invalid-{i}.zip"
+                write_stored(file, [("manifest.json", json.dumps(manifest, ensure_ascii=False).encode())])
+                with self.assertRaisesRegex(ValueError, "version|2 MiB"):
+                    split_backup(file, self.root / "invalid-parts")
+                self.assertFalse((self.root / "invalid-parts").exists())
+
+    def test_storage_fields_and_image_signatures_checked_before_creating_any_output(self):
+        cases = [
+            {"exported_at": "not a date"},
+            {"drafts": [{**self.drafts[0], "collection": "unknown"}]},
+            {"drafts": [{**self.drafts[0], "source_path": "docs/../outside.md"}]},
+            {"drafts": [{**self.drafts[0], "deleted_at": "invalid"}]},
+            {"drafts": [self.drafts[0]]},
+        ]
+        for i, changes in enumerate(cases):
+            with self.subTest(i=i):
+                file = self.root / f"inconsistent-{i}.zip"
+                write_stored(file, [
+                    ("manifest.json", json.dumps({**self.manifest, **changes}).encode()),
+                    (f"drafts/{self.drafts[0]['id']}.md", b"test"),
+                    (f"assets/{self.image}", b"<html>unavailable</html>"),
+                ])
+                with self.assertRaisesRegex(ValueError, "时间|栏目|路径|图片"):
+                    split_backup(file, self.root / "bad-parts")
+                self.assertFalse((self.root / "bad-parts").exists())
+
     def test_existing_output_is_never_overwritten(self):
         output = self.root / "parts"
         output.mkdir()
@@ -64,7 +105,7 @@ class SplitBackupTests(unittest.TestCase):
         source = self.root / "many-images.zip"
         entries = [("manifest.json", json.dumps({**self.manifest, "drafts": drafts}).encode())]
         entries += [(f"drafts/{draft['id']}.md", draft["body"].encode()) for draft in drafts]
-        entries += [(f"assets/{name}", b"small-image") for name in images]
+        entries += [(f"assets/{name}", b"\x89PNG\r\n\x1a\nsmall-image") for name in images]
         write_stored(source, entries)
         return source
 

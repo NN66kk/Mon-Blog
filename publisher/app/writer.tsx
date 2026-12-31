@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import { MarkdownCodeBlock } from '@/components/markdown-code-block';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import {
+  Component,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowUpRight,
   Bold,
@@ -31,6 +33,7 @@ import {
   LayoutTemplate,
   Eye,
 } from 'lucide-react';
+import { DocumentLink, PreviewImage } from '@/components/studio-elements';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -49,18 +52,20 @@ import {
 } from '@/components/ui/dialog';
 import { BLOG, COLLECTIONS, REPO } from '@/lib/content';
 import { createDraftTransition } from '@/lib/draft-transition';
-import { createRecoveryStore, type Recovery } from '@/lib/draft-recovery';
-import { portableImages } from '@/lib/management';
+import {
+  createRecoveryStore,
+  independentDraft,
+  type Recovery,
+} from '@/lib/draft-recovery';
+import { UUID } from '@/lib/management';
 import type { PublishCheck } from '@/lib/publish-check';
 import { DraftHints, PublishReport } from './publish-report';
 import { needsPublicationCheck } from '@/lib/publication';
 import {
   editorMetadata,
   exportMarkdown,
-  previewImageUrl,
   updateMetadata,
-  metadataDocument,
-  metadataFields,
+  inspectMetadata,
   metadataProblem,
   normalizeYamlInput,
 } from '@/lib/editor-content';
@@ -73,9 +78,17 @@ import {
   syncHeading,
   type ArticleTemplate,
 } from '@/lib/article-templates';
-import { download, jobLabel } from '@/lib/client-api';
+import {
+  api,
+  download,
+  errorMessage,
+  jobLabel,
+  queryMatcher,
+  RequestError,
+  uploadImage,
+  type StudioState,
+} from '@/lib/client-api';
 import { draftBackup } from '@/lib/backup';
-import 'katex/dist/katex.min.css';
 
 type Draft = {
   id: string;
@@ -118,19 +131,67 @@ const fresh = (): Draft => ({
 });
 const contentKey = (d: Draft) =>
   JSON.stringify([d.id, d.title, d.collection, d.body, d.metadata]);
-async function api(path: string, method = 'GET', data?: unknown): Promise<any> {
-  const result = await fetch(`/api/${path}`, {
-    method,
-    ...(data !== undefined && method !== 'GET' && method !== 'HEAD'
-      ? {
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-        }
-      : {}),
-  });
-  const body: any = await result.json();
-  if (!result.ok) throw new Error(body.error || '操作未完成，请稍后重试。');
-  return body;
+type DraftSummary = Pick<
+  Draft,
+  'id' | 'title' | 'collection' | 'revision' | 'updated_at' | 'source_path'
+>;
+type DraftReceipt = Pick<Draft, 'revision' | 'updated_at' | 'filename'>;
+
+// Isolate both module loads and Markdown rendering from the active draft.
+type PreviewRenderer = typeof import('@/components/markdown-preview').default;
+class InstantPreview extends Component<{
+  body: string;
+  path: string;
+  onReload?: () => void;
+  disabled: boolean;
+  onBack: () => void;
+}> {
+  state: { failed: boolean; Renderer: PreviewRenderer | null } = {
+    failed: false,
+    Renderer: null,
+  };
+
+  componentDidMount() {
+    this.load();
+  }
+
+  load() {
+    void import('@/components/markdown-preview').then(
+      ({ default: Renderer }) => this.setState({ Renderer, failed: false }),
+      () => this.setState({ failed: true }),
+    );
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    const { failed, Renderer } = this.state;
+    if (failed)
+      return (
+        <div className="recovery-banner" role="alert">
+          <span>即时预览暂时不可用，正文仍可编辑。</span>
+          <Button variant="outline" onClick={this.props.onBack}>
+            返回写作
+          </Button>
+          {this.props.onReload && (
+            <Button
+              variant="outline"
+              disabled={this.props.disabled}
+              onClick={this.props.onReload}
+            >
+              保存并重新加载
+            </Button>
+          )}
+        </div>
+      );
+    return Renderer ? (
+      <Renderer body={this.props.body} path={this.props.path} />
+    ) : (
+      <output>正在加载即时预览…</output>
+    );
+  }
 }
 
 export default function Writer({
@@ -146,7 +207,7 @@ export default function Writer({
     metadata: '',
     revision: 0,
   }));
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [connected, setConnected] = useState(false);
   const [keyReady, setKeyReady] = useState(true);
@@ -162,6 +223,7 @@ export default function Writer({
   const [switching, setSwitching] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [mode, setMode] = useState('write');
+  const [fieldsExpanded, setFieldsExpanded] = useState(false);
   const [finalPreviewOpen, setFinalPreviewOpen] = useState(false);
   const [previewExporting, setPreviewExporting] = useState(false);
   const [previewFilename, setPreviewFilename] = useState('');
@@ -189,6 +251,10 @@ export default function Writer({
   const [connecting, setConnecting] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState<{
+    id: string;
+    reason: string;
+  } | null>(null);
   const [recoveries, setRecoveries] = useState<Recovery[]>([]);
   const [localWarning, setLocalWarning] = useState(false);
   const recoveryStore = useRef<ReturnType<typeof createRecoveryStore> | null>(
@@ -226,10 +292,10 @@ export default function Writer({
   const pending = useRef<Promise<Draft> | null>(null);
   const pollOffset = useRef(0);
   const historyRequest = useRef(0);
-  const transition = useRef(createDraftTransition<Draft>()).current;
+  const [transition] = useState(() => createDraftTransition<Draft>());
+  const pollLock = useRef(false);
+  const uploadingRef = useRef(false);
   const dirtyRef = useRef(false);
-  latest.current = draft;
-  dirtyRef.current = dirty;
   function change(update: Partial<Draft>) {
     if (transition.busy || opening) return;
     latest.current = { ...latest.current, ...update };
@@ -239,40 +305,60 @@ export default function Writer({
     setError('');
   }
   async function reload() {
-    const state = await api('state');
+    const state = await api<StudioState<DraftSummary, Job>>('state');
     setDrafts(state.drafts);
     setJobs(state.publications);
     setConnected(Boolean(state.connection));
     setKeyReady(state.credentialReady);
     return state;
   }
+  const ownerId = user?.id;
   useEffect(() => {
-    setDraft(fresh());
-    try {
-      recoveryStore.current = createRecoveryStore(
-        localStorage,
-        user?.id ?? null,
-      );
-      setRecoveries(recoveryStore.current.list());
-    } catch {
-      setLocalWarning(true);
-    }
-    if (user)
-      reload()
+    let active = true;
+    // Generate the date and ID in the browser only. Skip the abandoned
+    // mount when React replays setup during development.
+    queueMicrotask(() => {
+      if (!active) return;
+      latest.current = fresh();
+      setDraft(latest.current);
+      try {
+        recoveryStore.current = createRecoveryStore(
+          localStorage,
+          ownerId ?? null,
+        );
+        setRecoveries(recoveryStore.current.list());
+      } catch {
+        recoveryStore.current = null;
+        setLocalWarning(true);
+      }
+      if (!ownerId) {
+        setOpening(false);
+        return;
+      }
+      void reload()
         .then(async () => {
+          if (!active) return;
           const id = new URLSearchParams(window.location.search).get('draft');
-          if (id && /^[a-f0-9-]{36}$/.test(id)) {
-            const saved = await api(`drafts/${id}`);
-            if (!dirtyRef.current) {
+          if (id && UUID.test(id)) {
+            const saved = await api<Draft>(`drafts/${id}`);
+            if (active && !dirtyRef.current) {
               latest.current = saved;
               setDraft(saved);
+              if (window.location.hash === '#preview') setMode('preview');
             }
           }
         })
-        .catch((e) => setError(e.message))
-        .finally(() => setOpening(false));
-    else setOpening(false);
-  }, []);
+        .catch((e) => {
+          if (active) setError(errorMessage(e));
+        })
+        .finally(() => {
+          if (active) setOpening(false);
+        });
+    });
+    return () => {
+      active = false;
+    };
+  }, [ownerId]);
   useEffect(() => {
     // A second tab may still be editing a copy visible at startup. Drop
     // stale entries as soon as that tab changes or confirms its snapshot.
@@ -287,65 +373,6 @@ export default function Writer({
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-  useEffect(() => {
-    if (dirty && draft.id) {
-      try {
-        if (recoveryStore.current) {
-          localCopy.current = recoveryStore.current.write(draft);
-          setLocalWarning(false);
-        }
-      } catch {
-        setLocalWarning(true);
-      }
-    }
-    if (!dirty || !user || !draft.id || publishing || switching || error)
-      return;
-    const timer = setTimeout(() => {
-      save().catch((e) => setError(e.message));
-    }, 1400);
-    return () => clearTimeout(timer);
-  }, [draft, dirty, publishing, switching, error]);
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (dirtyRef.current || pending.current) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
-  useEffect(() => {
-    if (!user || !jobs.some((j) => needsPublicationCheck(j.state))) return;
-    const timer = setInterval(() => {
-      checkJobs().catch(() => {});
-    }, 12000);
-    return () => clearInterval(timer);
-  }, [jobs, user]);
-
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 721px)');
-    const closeOnDesktop = () => {
-      if (desktop.matches) setLibrary(false);
-    };
-    desktop.addEventListener('change', closeOnDesktop);
-    return () => desktop.removeEventListener('change', closeOnDesktop);
-  }, []);
-
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        if (user && !publishing && !switching)
-          save()
-            .then(() => setNotice('草稿已保存。'))
-            .catch((error) => setError(error.message));
-      }
-    };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, [publishing, switching, user]);
-
   async function openVersions() {
     const draftId = latest.current.id;
     const request = ++historyRequest.current;
@@ -356,13 +383,15 @@ export default function Writer({
     try {
       const saved = await save();
       if (!isCurrent() || saved.id !== draftId) return;
-      const result = await api(`drafts/${draftId}/history`);
+      const result = await api<
+        Pick<NonNullable<typeof versionHistory>, 'versions'>
+      >(`drafts/${draftId}/history`);
       if (!isCurrent()) return;
       setVersionHistory({ draftId, versions: result.versions });
       setRestoreVersion(null);
       setVersionsOpen(true);
-    } catch (error: any) {
-      if (isCurrent()) setError(error.message);
+    } catch (error) {
+      if (isCurrent()) setError(errorMessage(error));
     } finally {
       setPanelBusy(false);
     }
@@ -371,7 +400,10 @@ export default function Writer({
     setPanelBusy(true);
     setError('');
     try {
-      const result = await api(
+      const result = await api<{
+        media: typeof mediaItems;
+        cursor: string | null;
+      }>(
         `media${more && mediaCursor ? `?cursor=${encodeURIComponent(mediaCursor)}` : ''}`,
       );
       setMediaItems((items) =>
@@ -379,8 +411,8 @@ export default function Writer({
       );
       setMediaCursor(result.cursor);
       setMediaOpen(true);
-    } catch (error: any) {
-      setError(error.message);
+    } catch (error) {
+      setError(errorMessage(error));
     } finally {
       setPanelBusy(false);
     }
@@ -389,11 +421,12 @@ export default function Writer({
     setPanelBusy(true);
     setError('');
     try {
-      const blob = await draftBackup([{ ...latest.current }], fetch, setNotice);
-      download(blob, `${latest.current.title || '草稿'}-含图片.zip`);
+      const snapshot = { ...latest.current };
+      const blob = await draftBackup([snapshot], fetch, setNotice);
+      download(blob, `${snapshot.title || '草稿'}-含图片.zip`);
       setNotice('文章和私有图片已打包下载。');
-    } catch (error: any) {
-      setError(error.message);
+    } catch (error) {
+      setError(errorMessage(error));
     } finally {
       setPanelBusy(false);
     }
@@ -419,8 +452,8 @@ export default function Writer({
       setPreviewMessage(
         `已下载“${snapshot.title || '未命名文章'}”的编辑内容和私有图片，包括点击导出时尚未保存的修改。`,
       );
-    } catch (error: any) {
-      setPreviewMessage(error.message);
+    } catch (error) {
+      setPreviewMessage(errorMessage(error));
     } finally {
       setPreviewExporting(false);
     }
@@ -442,62 +475,125 @@ export default function Writer({
       !force
     )
       return snapshot;
+    setError('');
     setSaving(true);
-    const work = api('drafts', 'POST', snapshot).then((result) => {
-      const saved = { ...snapshot, ...result };
-      if (latest.current.id === snapshot.id) {
-        const savedContent = contentKey(snapshot);
-        const same = contentKey(latest.current) === savedContent;
-        latest.current = {
-          ...latest.current,
+    const work = api<DraftReceipt>('drafts', 'POST', snapshot).then(
+      (result) => {
+        if (result.revision !== snapshot.revision + 1)
+          throw new Error('没有收到正确的保存版本，请核对草稿后再试。');
+        const saved = {
+          ...snapshot,
           revision: result.revision,
           updated_at: result.updated_at,
           filename: result.filename,
         };
-        setDraft(latest.current);
-        window.history.replaceState(null, '', `/write?draft=${snapshot.id}`);
-        setDirty(!same);
-        dirtyRef.current = !same;
-        try {
-          if (same && localCopy.current?.draft.id === snapshot.id) {
-            recoveryStore.current?.acknowledge(localCopy.current);
-            localCopy.current = null;
+        if (latest.current.id === snapshot.id) {
+          setConflict(null);
+          const savedContent = contentKey(snapshot);
+          const same = contentKey(latest.current) === savedContent;
+          latest.current = {
+            ...latest.current,
+            revision: result.revision,
+            updated_at: result.updated_at,
+            filename: result.filename,
+          };
+          setDraft(latest.current);
+          try {
+            window.history.replaceState(
+              null,
+              '',
+              `/write?draft=${snapshot.id}`,
+            );
+          } catch {
+            setNotice('草稿已保存，当前地址无法更新。可从草稿箱重新打开。');
           }
-          if (restoring.current?.id === snapshot.id) {
-            // Edits before the first autosave are not in cloud history yet.
-            // Only retire the source if the original content itself was saved.
-            if (restoring.current.initialContent === savedContent) {
-              recoveryStore.current?.acknowledge(restoring.current.item);
+          setDirty(!same);
+          dirtyRef.current = !same;
+          try {
+            if (same && localCopy.current?.draft.id === snapshot.id) {
+              recoveryStore.current?.acknowledge(localCopy.current);
+              localCopy.current = null;
             }
-            restoring.current = null;
+            if (restoring.current?.id === snapshot.id) {
+              // Edits before the first autosave are not in cloud history yet.
+              // Only retire the source if the original content itself was saved.
+              if (restoring.current.initialContent === savedContent) {
+                recoveryStore.current?.acknowledge(restoring.current.item);
+              }
+              restoring.current = null;
+            }
+          } catch {
+            setLocalWarning(true);
           }
-        } catch {
-          setLocalWarning(true);
         }
-      }
-      setDrafts((items) => [
-        saved,
-        ...items.filter((d) => d.id !== snapshot.id),
-      ]);
-      return saved;
-    });
+        setDrafts((items) => [
+          saved,
+          ...items.filter((d) => d.id !== snapshot.id),
+        ]);
+        return saved;
+      },
+    );
     pending.current = work;
     try {
       return await work;
+    } catch (error) {
+      if (
+        error instanceof RequestError &&
+        error.status === 409 &&
+        latest.current.id === snapshot.id
+      )
+        setConflict({ id: snapshot.id, reason: error.message });
+      throw error;
     } finally {
       pending.current = null;
       setSaving(false);
     }
   }
+  // Browsers can cache a failed module request for this document's lifetime.
+  // Only reload after the exact active revision has been acknowledged.
+  async function reloadPreview() {
+    if (
+      !user ||
+      transition.busy ||
+      opening ||
+      publishing ||
+      uploading ||
+      conflict
+    )
+      return;
+    try {
+      const saved = await save();
+      if (
+        latest.current.id !== saved.id ||
+        dirtyRef.current ||
+        pending.current ||
+        transition.busy
+      )
+        return;
+      window.history.replaceState(null, '', `/write?draft=${saved.id}#preview`);
+      window.location.reload();
+    } catch (error) {
+      setError(errorMessage(error));
+    }
+  }
   async function moveToDraft(
     loadNext: () => Promise<Draft>,
-    recovered = false,
+    mode: 'open' | 'recover' | 'save-copy' = 'open',
   ) {
-    if (publishing || uploading) return;
+    if (opening || publishing || uploading) return;
+    const recovered = mode === 'recover';
+    if (
+      mode === 'save-copy' &&
+      (!user || pending.current || conflict?.id !== latest.current.id)
+    )
+      return;
     try {
       return await transition.run({
         onBusyChange: setSwitching,
         saveCurrent: async () => {
+          // Only an explicit conflict copy may bypass saving the old ID.
+          // loadNext must save the new ID before we can leave the editor.
+          if (mode === 'save-copy') return;
           if ((dirtyRef.current || pending.current) && user) await save();
           if (
             dirtyRef.current &&
@@ -521,20 +617,25 @@ export default function Writer({
           dirtyRef.current = recovered;
           setLibrary(false);
           setError('');
-          window.history.replaceState(
-            null,
-            '',
-            loaded.revision ? `/write?draft=${loaded.id}` : '/write',
-          );
+          setConflict(null);
+          try {
+            window.history.replaceState(
+              null,
+              '',
+              loaded.revision ? `/write?draft=${loaded.id}` : '/write',
+            );
+          } catch {
+            setNotice('当前地址无法更新，请从草稿箱重新打开已保存的文章。');
+          }
         },
       });
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
-  async function switchDraft(next?: Draft) {
+  async function switchDraft(next?: DraftSummary) {
     await moveToDraft(() =>
-      next ? api(`drafts/${next.id}`) : Promise.resolve(fresh()),
+      next ? api<Draft>(`drafts/${next.id}`) : Promise.resolve(fresh()),
     );
   }
   async function restoreHistory() {
@@ -542,7 +643,7 @@ export default function Writer({
     const version = restoreVersion;
     if (!draftId || version === null || latest.current.id !== draftId) return;
     const restored = await moveToDraft(() =>
-      api('restore-version', 'POST', {
+      api<Draft>('restore-version', 'POST', {
         id: draftId,
         version,
         revision: latest.current.revision,
@@ -554,20 +655,10 @@ export default function Writer({
     }
   }
   async function restoreDraft(item: Recovery) {
-    const recovered = item.draft;
-    const id = crypto.randomUUID();
-    const restored = await moveToDraft(
-      async () => ({
-        id,
-        revision: 0,
-        title: recovered.title,
-        collection: recovered.collection,
-        metadata: recovered.metadata,
-        body: portableImages(recovered.body, recovered.source_path),
-      }),
-      true,
-    );
+    const recovered = independentDraft(item.draft);
+    const restored = await moveToDraft(async () => recovered, 'recover');
     if (restored) {
+      const id = recovered.id;
       restoring.current = {
         id,
         item,
@@ -578,6 +669,36 @@ export default function Writer({
         '已恢复为独立草稿，原稿不变。更新旧文时请将修改合并到原编辑稿。',
       );
     }
+  }
+  async function saveConflictCopy() {
+    const original = latest.current;
+    const moved = await moveToDraft(async () => {
+      const copy = independentDraft(original);
+      const receipt = await api<DraftReceipt>('drafts', 'POST', copy);
+      if (receipt.revision !== 1)
+        throw new Error('没有收到正确的副本版本，请先核对草稿箱。');
+      return {
+        ...copy,
+        revision: 1,
+        filename: receipt.filename,
+        updated_at: receipt.updated_at,
+      };
+    }, 'save-copy');
+    if (!moved) return;
+    const saved = latest.current;
+    setDrafts((items) => [
+      saved,
+      ...items.filter((item) => item.id !== saved.id),
+    ]);
+    try {
+      const previous = localCopy.current;
+      if (previous && contentKey(previous.draft) === contentKey(original))
+        recoveryStore.current?.acknowledge(previous);
+      localCopy.current = null;
+    } catch {
+      setLocalWarning(true);
+    }
+    setNotice('当前修改已另存为新草稿。原稿保留，可从草稿箱打开核对。');
   }
   function insert(before: string, after = '') {
     const element = editor.current;
@@ -598,11 +719,13 @@ export default function Writer({
     });
   }
   async function upload(file: File) {
-    if (transition.busy || publishing) return;
+    if (transition.busy || publishing || opening || uploadingRef.current)
+      return;
     if (!user) {
       setError('请先登录再上传图片。');
       return;
     }
+    uploadingRef.current = true;
     setUploading(true);
     setError('');
     const selectedDraft = latest.current.id;
@@ -631,20 +754,17 @@ export default function Writer({
           /* The server will validate the original image. */
         }
       }
-      const form = new FormData();
-      form.append('file', prepared);
-      const result = await fetch('/api/upload', { method: 'POST', body: form });
-      const body: any = await result.json();
-      if (!result.ok) throw new Error(body.error);
+      const url = await uploadImage(prepared);
       if (latest.current.id !== selectedDraft)
         throw new Error('图片已上传，但文章已切换，请回到原草稿重新插入。');
       insert(
-        `\n![${file.name.replace(/[\[\]\\\r\n]/g, '').replace(/\.[^.]+$/, '')}](${body.url})\n`,
+        `\n![${file.name.replace(/[[\]\\\r\n]/g, '').replace(/\.[^.]+$/, '')}](${url})\n`,
       );
       setNotice('图片已插入，发布前仅自己可见。');
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
     }
   }
@@ -653,8 +773,8 @@ export default function Writer({
       change({
         metadata: updateMetadata(latest.current.metadata, field, value),
       });
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
   function setTitle(title: string) {
@@ -664,23 +784,21 @@ export default function Writer({
         metadata: updateMetadata(latest.current.metadata, 'title', title),
         body: syncHeading(latest.current.body, latest.current.title, title),
       });
-    } catch (error: any) {
-      setError(error.message);
+    } catch (error) {
+      setError(errorMessage(error));
     }
   }
   function setYaml(value: string) {
     const source = normalizeYamlInput(value);
     const update: Partial<Draft> = { metadata: source };
-    if (!metadataProblem(source)) {
-      const data = metadataDocument(source).toJSON();
-      if (Object.hasOwn(data, 'title')) {
-        update.title = data.title ?? '';
-        update.body = syncHeading(
-          latest.current.body,
-          latest.current.title,
-          update.title!,
-        );
-      }
+    const { data, problem } = inspectMetadata(source);
+    if (!problem && Object.hasOwn(data, 'title')) {
+      update.title = typeof data.title === 'string' ? data.title : '';
+      update.body = syncHeading(
+        latest.current.body,
+        latest.current.title,
+        update.title,
+      );
     }
     change(update);
   }
@@ -698,14 +816,14 @@ export default function Writer({
           ? { metadata: updateMetadata(current.metadata, 'tags', nextTags) }
           : {}),
       });
-    } catch (error: any) {
-      setError(error.message);
+    } catch (error) {
+      setError(errorMessage(error));
     }
   }
   async function syncTemplates() {
     setTemplateBusy(true);
     try {
-      const result = await api('templates');
+      const result = await api<{ templates: ArticleTemplate[] }>('templates');
       setTemplates(result.templates);
       setSelectedTemplate(result.templates[0]?.path || '');
       setTemplateMessage(
@@ -713,13 +831,15 @@ export default function Writer({
           ? '已同步博客仓库中的模板。'
           : '仓库模板目录暂时没有 Markdown 文件。',
       );
-    } catch (error: any) {
-      setTemplateMessage(`同步未完成：${error.message} 当前模板仍可使用。`);
+    } catch (error) {
+      setTemplateMessage(
+        `同步未完成：${errorMessage(error)} 当前模板仍可使用。`,
+      );
     } finally {
       setTemplateBusy(false);
     }
   }
-  async function useTemplate(template: ArticleTemplate) {
+  async function applyTemplate(template: ArticleTemplate) {
     try {
       if (template.kind === 'snippet') {
         insert(`\n\n${template.source}\n`);
@@ -736,34 +856,39 @@ export default function Writer({
           collection: latest.current.collection,
           ...content,
         };
-        const moved = await moveToDraft(async () => next, true);
+        const moved = await moveToDraft(async () => next, 'recover');
         if (moved) {
           setTemplatesOpen(false);
           setMode('write');
           setNotice('已按模板新建草稿。');
         }
       }
-    } catch (error: any) {
-      setTemplateMessage(error.message);
+    } catch (error) {
+      setTemplateMessage(errorMessage(error));
     }
   }
-  const metadata = editorMetadata(draft.metadata);
-  const fields = metadataFields(draft.metadata);
-  const yamlError = metadataProblem(draft.metadata);
+  const {
+    metadata,
+    fields,
+    problem: yamlError,
+  } = useMemo(() => inspectMetadata(draft.metadata), [draft.metadata]);
+  const inputDate = dateForInput(fields.date);
   const articleFilename = draft.source_path?.split('/').pop() || draft.filename;
   const activeTemplate = templates.find(
     (item) => item.path === selectedTemplate,
   );
-  let templatePreview = activeTemplate?.source || '';
-  if (activeTemplate?.kind === 'article') {
-    try {
-      templatePreview = exportMarkdown(
-        materializeTemplate(activeTemplate, draft.collection),
-      );
-    } catch {
-      /* Show the source when the template needs correction. */
+  const templatePreview = useMemo(() => {
+    if (activeTemplate?.kind === 'article') {
+      try {
+        return exportMarkdown(
+          materializeTemplate(activeTemplate, draft.collection),
+        );
+      } catch {
+        // Keep the original source visible when the template needs correction.
+      }
     }
-  }
+    return activeTemplate?.source || '';
+  }, [activeTemplate, draft.collection]);
   async function preparePublish() {
     if (transition.busy || publishing) return;
     const problem = metadataProblem(latest.current.metadata);
@@ -788,10 +913,10 @@ export default function Writer({
       );
       const saved = await save(retry);
       const payload = { id: saved.id, revision: saved.revision };
-      const report = await api('publish-check', 'POST', payload);
+      const report = await api<PublishCheck>('publish-check', 'POST', payload);
       setPreflight({ ...payload, report });
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setChecking(false);
       setPublishing(false);
@@ -818,10 +943,10 @@ export default function Writer({
     setPublishing(true);
     setError('');
     try {
-      const job = await api('publish', 'POST', { id, revision });
+      const job = await api<Job>('publish', 'POST', { id, revision });
       setJobs((items) => [job, ...items.filter((j) => j.id !== job.id)]);
       setNotice(labels[job.state] || '发布任务已创建');
-      const updated = await api(`drafts/${id}`);
+      const updated = await api<Draft>(`drafts/${id}`);
       if (latest.current.id === updated.id) {
         latest.current = {
           ...latest.current,
@@ -832,26 +957,36 @@ export default function Writer({
         setDraft(latest.current);
       }
       if (job.error) setError(job.error);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setPublishing(false);
     }
   }
   async function checkJobs() {
+    if (pollLock.current) return;
     const waiting = jobs.filter((j) => needsPublicationCheck(j.state));
-    const start = waiting.length ? pollOffset.current % waiting.length : 0;
+    if (!waiting.length) return;
+    const start = pollOffset.current % waiting.length;
     const active = [...waiting.slice(start), ...waiting.slice(0, start)].slice(
       0,
       5,
     );
     pollOffset.current = start + active.length;
-    const updates = await Promise.all(
-      active.map((j) => api(`publication/${j.id}`).catch(() => j)),
-    );
-    setJobs((items) =>
-      items.map((j) => updates.find((u) => u.id === j.id) || j),
-    );
+    pollLock.current = true;
+    try {
+      const updates = await Promise.all(
+        active.map((j) => api<Job>(`publication/${j.id}`).catch(() => j)),
+      );
+      setJobs((items) =>
+        items.map((j) => {
+          const index = active.indexOf(j);
+          return index >= 0 && updates[index]?.id === j.id ? updates[index] : j;
+        }),
+      );
+    } finally {
+      pollLock.current = false;
+    }
   }
   async function connect() {
     setConnecting(true);
@@ -862,8 +997,8 @@ export default function Writer({
       setConnected(true);
       setSettings(false);
       setNotice('博客已连接，可以发布文章了。');
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setConnecting(false);
     }
@@ -877,9 +1012,11 @@ export default function Writer({
     setImportOpen(true);
     setImportLoading(true);
     try {
-      setArticles((await api('articles')).articles);
-    } catch (e: any) {
-      setError(e.message);
+      setArticles(
+        (await api<{ articles: typeof articles }>('articles')).articles,
+      );
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setImportLoading(false);
     }
@@ -888,13 +1025,15 @@ export default function Writer({
     if (transition.busy) return;
     setImportLoading(true);
     try {
-      const imported = await moveToDraft(() => api('import', 'POST', { path }));
+      const imported = await moveToDraft(() =>
+        api<Draft>('import', 'POST', { path }),
+      );
       if (imported) {
         setImportOpen(false);
         await reload();
       }
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setImportLoading(false);
     }
@@ -914,11 +1053,90 @@ export default function Writer({
         : '已导出 Markdown。',
     );
   }
+  const updateRecoveryWarning = useEffectEvent((warning: boolean) => {
+    if (warning !== localWarning) setLocalWarning(warning);
+  });
+  const saveFromEffect = useEffectEvent((manual: boolean) => {
+    if (!user || opening || publishing || switching || transition.busy) return;
+    if (!manual && conflict) return;
+    void save()
+      .then(() => {
+        if (manual) setNotice('草稿已保存。');
+      })
+      .catch((e) => setError(errorMessage(e)));
+  });
+  const pollJobs = useEffectEvent(() => {
+    void checkJobs();
+  });
+  useEffect(() => {
+    if (dirty && draft.id) {
+      try {
+        if (recoveryStore.current) {
+          localCopy.current = recoveryStore.current.write(draft);
+          queueMicrotask(() => updateRecoveryWarning(false));
+        }
+      } catch {
+        queueMicrotask(() => updateRecoveryWarning(true));
+      }
+    }
+    if (
+      !dirty ||
+      !user ||
+      !draft.id ||
+      publishing ||
+      switching ||
+      error ||
+      conflict
+    )
+      return;
+    const timer = setTimeout(() => {
+      saveFromEffect(false);
+    }, 1400);
+    return () => clearTimeout(timer);
+  }, [draft, dirty, publishing, switching, error, conflict, user]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirtyRef.current || pending.current) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  useEffect(() => {
+    if (!user || !jobs.some((j) => needsPublicationCheck(j.state))) return;
+    const timer = setInterval(() => {
+      pollJobs();
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [jobs, user]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 721px)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setLibrary(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        saveFromEffect(true);
+      }
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+
   const activeJob = jobs.find((j) => j.draft_id === draft.id);
   const collection = COLLECTIONS.find((c) => c.id === draft.collection)!;
-  const visibleDrafts = drafts.filter((d) =>
-    d.title.toLowerCase().includes(query.toLowerCase()),
-  );
+  const visibleDrafts = useMemo(() => {
+    const match = queryMatcher(query);
+    return drafts.filter((draft) => match(draft.title));
+  }, [drafts, query]);
 
   const libraryContents = (
     <>
@@ -937,14 +1155,14 @@ export default function Writer({
           <X />
         </Button>
       </div>
-      <a className="writer-back-link" href="/">
+      <DocumentLink className="writer-back-link" href="/">
         <ArrowLeft size={16} />
         返回文章管理
-      </a>
+      </DocumentLink>
       <Button
         className="new-draft"
         onClick={() => switchDraft()}
-        disabled={publishing || uploading || switching}
+        disabled={opening || publishing || uploading || switching}
       >
         <Plus size={19} />
         写一篇新文章
@@ -969,7 +1187,7 @@ export default function Writer({
               className={`draft-card ${item.id === draft.id ? 'selected' : ''}`}
               key={item.id}
               onClick={() => switchDraft(item)}
-              disabled={publishing || uploading || switching}
+              disabled={opening || publishing || uploading || switching}
             >
               <span className="draft-category">
                 <FileText size={14} />
@@ -1003,7 +1221,7 @@ export default function Writer({
         variant="outline"
         className="import-button"
         onClick={openImport}
-        disabled={publishing || uploading || switching}
+        disabled={opening || publishing || uploading || switching}
       >
         <BookOpen size={17} />
         从博客打开文章
@@ -1016,13 +1234,13 @@ export default function Writer({
           <small>{user ? user.name : '登录开启云端保存'}</small>
         </div>
         {user ? (
-          <a href="/signout-with-chatgpt?return_to=/" target="_top">
+          <DocumentLink href="/signout-with-chatgpt?return_to=/" target="_top">
             退出
-          </a>
+          </DocumentLink>
         ) : (
-          <a href="/signin-with-chatgpt?return_to=/" target="_top">
+          <DocumentLink href="/signin-with-chatgpt?return_to=/" target="_top">
             登录
-          </a>
+          </DocumentLink>
         )}
       </div>
     </>
@@ -1082,11 +1300,12 @@ export default function Writer({
               </Button>
               <span className="location-parent">草稿箱</span>
               <span className="location-separator">/</span>
-              <strong>{draft.title || '未命名草稿'}</strong>
+              <h1>{draft.title || '未命名草稿'}</h1>
             </div>
             <div className="editor-actions">
               <Button
                 variant="outline"
+                aria-label="最终页面预览"
                 onClick={() => {
                   if (!previewExporting) {
                     setPreviewFilename('');
@@ -1097,7 +1316,9 @@ export default function Writer({
                 disabled={opening || switching || publishing || uploading}
               >
                 <Eye size={17} />
-                最终页面预览
+                <span>
+                  <span className="optional-label">最终</span>页面预览
+                </span>
               </Button>
               <Button
                 variant="outline"
@@ -1111,11 +1332,13 @@ export default function Writer({
                 variant="ghost"
                 title="草稿历史版本"
                 aria-label="草稿历史版本"
-                disabled={!user || panelBusy || switching || publishing}
+                disabled={
+                  !user || opening || panelBusy || switching || publishing
+                }
                 onClick={() => void openVersions()}
               >
                 <History size={17} />
-                <span className="optional-label">历史</span>
+                历史
               </Button>
               <Button
                 variant="outline"
@@ -1127,11 +1350,12 @@ export default function Writer({
               </Button>
               <Button
                 variant="ghost"
+                disabled={opening || switching}
                 onClick={exportArticle}
                 title="导出 Markdown"
               >
                 <Download size={17} />
-                <span className="optional-label">导出</span>
+                导出
               </Button>
               <Button
                 className="publish-button"
@@ -1140,6 +1364,8 @@ export default function Writer({
                   publishing ||
                   switching ||
                   uploading ||
+                  opening ||
+                  Boolean(conflict) ||
                   !draft.title.trim() ||
                   !draft.body.trim() ||
                   Boolean(yamlError) ||
@@ -1158,9 +1384,12 @@ export default function Writer({
           {!user && (
             <div className="login-banner">
               <span>登录后，草稿会自动同步到其他设备。</span>
-              <a href="/signin-with-chatgpt?return_to=/" target="_top">
+              <DocumentLink
+                href="/signin-with-chatgpt?return_to=/"
+                target="_top"
+              >
                 使用 ChatGPT 登录 <ArrowUpRight size={16} />
-              </a>
+              </DocumentLink>
             </div>
           )}
           {localWarning && (
@@ -1198,7 +1427,21 @@ export default function Writer({
               </Button>
             </div>
           )}
-          {error && (
+          {conflict?.id === draft.id && (
+            <div className="recovery-banner" role="alert">
+              <span>{conflict.reason} 可另存当前修改，原稿会保留。</span>
+              <Button
+                variant="outline"
+                disabled={
+                  !user || saving || switching || uploading || publishing
+                }
+                onClick={() => void saveConflictCopy()}
+              >
+                另存为新草稿
+              </Button>
+            </div>
+          )}
+          {error && error !== conflict?.reason && (
             <div className="message error" role="alert">
               {error}
               <button onClick={() => setError('')} aria-label="关闭提示">
@@ -1207,12 +1450,12 @@ export default function Writer({
             </div>
           )}
           {notice && !error && (
-            <div className="message" role="status">
+            <output className="message">
               {notice}
               <button onClick={() => setNotice('')} aria-label="关闭提示">
                 <X size={17} />
               </button>
-            </div>
+            </output>
           )}
           <div className="editor-layout">
             <section className="manuscript" aria-label="文章编辑区">
@@ -1221,7 +1464,7 @@ export default function Writer({
                   <span className="collection-stamp">{collection.mark}</span>
                   {collection.name}
                 </span>
-                <span className="save-state" role="status">
+                <output className="save-state">
                   {saving ? (
                     <LoaderCircle className="spin" size={15} />
                   ) : dirty ? (
@@ -1246,7 +1489,7 @@ export default function Writer({
                                   ? '已保存'
                                   : '新草稿'}
                   </span>
-                </span>
+                </output>
               </div>
               <div className="paper-title">
                 <label className="frontmatter-caption" htmlFor="article-title">
@@ -1265,7 +1508,20 @@ export default function Writer({
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </div>
-              <section className="frontmatter-form" aria-label="YAML 逐项填写">
+              <button
+                type="button"
+                className="frontmatter-toggle"
+                aria-controls="draft-fields"
+                aria-expanded={fieldsExpanded}
+                onClick={() => setFieldsExpanded((shown) => !shown)}
+              >
+                {fieldsExpanded ? '收起文章信息' : '栏目、日期、标签与摘要'}
+              </button>
+              <section
+                id="draft-fields"
+                className="frontmatter-form"
+                aria-label="YAML 逐项填写"
+              >
                 <div className="frontmatter-file">
                   <span>文章文件名</span>
                   <code>
@@ -1306,7 +1562,7 @@ export default function Writer({
                     id="yaml-date"
                     type="datetime-local"
                     step="1"
-                    value={dateForInput(fields.date)}
+                    value={inputDate}
                     disabled={
                       publishing || switching || opening || Boolean(yamlError)
                     }
@@ -1317,7 +1573,7 @@ export default function Writer({
                       )
                     }
                   />
-                  {fields.date && !dateForInput(fields.date) && (
+                  {fields.date && !inputDate && (
                     <small>
                       原日期：{fields.date}。可在 YAML 中查看和修改。
                     </small>
@@ -1388,12 +1644,12 @@ export default function Writer({
                     {mode === 'yaml' ? '返回正文' : '编辑完整 YAML'}
                   </Button>
                 </div>
-                {yamlError && (
-                  <p className="frontmatter-error" role="alert">
-                    {yamlError} 内容仍可保存和导出；修正后可发布。
-                  </p>
-                )}
               </section>
+              {yamlError && (
+                <p className="frontmatter-error" role="alert">
+                  {yamlError} 内容仍可保存和导出，请在 YAML 中修正后再发布。
+                </p>
+              )}
               <DraftHints key={draft.id} draft={draft} />
               <div className="editor-toolbar">
                 <div className="format-tools">
@@ -1402,7 +1658,9 @@ export default function Writer({
                     size="icon"
                     title="从图片库插入"
                     aria-label="从图片库插入"
-                    disabled={!user || panelBusy || switching || publishing}
+                    disabled={
+                      !user || opening || panelBusy || switching || publishing
+                    }
                     onClick={() => void browseMedia()}
                   >
                     <Images size={18} />
@@ -1535,43 +1793,20 @@ export default function Writer({
                     即时预览用于边写边看。Wiki
                     Link、提示块和整页样式可通过“最终页面预览”在本机构建核验。
                   </p>
-                  <article className="prose">
-                    <ReactMarkdown
-                      remarkPlugins={[remarkGfm, remarkMath]}
-                      rehypePlugins={[rehypeKatex]}
-                      components={{
-                        pre: MarkdownCodeBlock,
-                        img: ({ src, alt }) => {
-                          const source = typeof src === 'string' ? src : '';
-                          const resolved = previewImageUrl(
-                            source,
-                            draft.source_path ||
-                              `docs/${draft.collection}/new.md`,
-                          );
-                          if (!resolved)
-                            return (
-                              <span role="note">
-                                图片地址无效{alt ? `：${alt}` : ''}
-                              </span>
-                            );
-                          return (
-                            <img
-                              src={resolved}
-                              alt={alt || ''}
-                              loading="lazy"
-                            />
-                          );
-                        },
-                        a: ({ href, children }) => (
-                          <a href={href} target="_blank" rel="noreferrer">
-                            {children}
-                          </a>
-                        ),
-                      }}
-                    >
-                      {draft.body || '写下正文后，预览会出现在这里。'}
-                    </ReactMarkdown>
-                  </article>
+                  <InstantPreview
+                    key={draft.id}
+                    body={draft.body}
+                    onBack={() => setMode('write')}
+                    disabled={
+                      saving || switching || uploading || publishing || opening
+                    }
+                    onReload={
+                      user && !conflict ? () => void reloadPreview() : undefined
+                    }
+                    path={
+                      draft.source_path || `docs/${draft.collection}/new.md`
+                    }
+                  />
                 </div>
               )}
               <div className="editor-foot">
@@ -1585,9 +1820,11 @@ export default function Writer({
                   onClick={() =>
                     save()
                       .then(() => setNotice('草稿已保存。'))
-                      .catch((e) => setError(e.message))
+                      .catch((e) => setError(errorMessage(e)))
                   }
-                  disabled={!user || saving || publishing || switching}
+                  disabled={
+                    !user || opening || saving || publishing || switching
+                  }
                 >
                   <Cloud size={16} />
                   保存草稿
@@ -1744,9 +1981,9 @@ export default function Writer({
                     <Download size={17} />
                     导出文章与图片
                   </Button>
-                  <a className="manager-text-link" href="/#activity">
+                  <DocumentLink className="manager-text-link" href="/#activity">
                     查看全部发布记录 <ArrowUpRight size={15} />
-                  </a>
+                  </DocumentLink>
                 </aside>
               </SheetContent>
             </Sheet>
@@ -1850,12 +2087,16 @@ export default function Writer({
                   disabled={switching || publishing}
                   onClick={() => {
                     insert(
-                      `\n![${item.filename.replace(/[\[\]\\\r\n]/g, '')}](${item.url})\n`,
+                      `\n![${item.filename.replace(/[[\]\\\r\n]/g, '')}](${item.url})\n`,
                     );
                     setMediaOpen(false);
                   }}
                 >
-                  <img src={item.url} alt={item.filename} loading="lazy" />
+                  <PreviewImage
+                    src={item.url}
+                    alt={item.filename}
+                    loading="lazy"
+                  />
                   <span>{item.filename}</span>
                 </button>
               ))}
@@ -1894,18 +2135,18 @@ export default function Writer({
           <div className="repo-card">
             <BookOpen size={23} />
             <div>
-              <strong>Mon's Digital Garden</strong>
+              <strong>Mon&apos;s Digital Garden</strong>
               <span>{REPO}</span>
             </div>
           </div>
           {!user ? (
-            <a
+            <DocumentLink
               className="login-action"
               href="/signin-with-chatgpt?return_to=/"
               target="_top"
             >
               使用 ChatGPT 登录
-            </a>
+            </DocumentLink>
           ) : (
             <>
               <ol className="connection-steps">
@@ -1992,7 +2233,9 @@ export default function Writer({
             )}
             {previewExporting ? '正在打包…' : '导出当前内容的预览包'}
           </Button>
-          {previewMessage && <p role="status">{previewMessage}</p>}
+          {previewMessage && (
+            <output className="block">{previewMessage}</output>
+          )}
           <p>
             在已安装博客 Python 依赖的本机仓库目录运行以下命令，将 ZIP
             路径改为实际下载位置：
@@ -2007,8 +2250,7 @@ export default function Writer({
             页面使用本机仓库当前版本，核验当前正文和主题排版。尚未分配文件名的新草稿使用临时链接，正式链接、首发与修订时间以之后的保存、发布结果为准。
           </small>
           <small>
-            仓库已有图片及 Wiki Link 使用本机内容；外链图片和 CDN
-            脚本仍需联网。预览包和临时副本含私有内容，请保存在自己的设备上。
+            本机已安装写作室依赖时，公式和图表可离线预览。外链图片仍需联网。预览包和临时副本含私有内容，请保存在自己的设备上。
           </small>
         </DialogContent>
       </Dialog>
@@ -2021,7 +2263,7 @@ export default function Writer({
             </DialogDescription>
           </DialogHeader>
           <div className="template-sync">
-            <p role="status">{templateMessage}</p>
+            <output className="block">{templateMessage}</output>
             <Button
               variant="outline"
               disabled={!user || !connected || templateBusy || switching}
@@ -2070,7 +2312,7 @@ export default function Writer({
                   uploading ||
                   templateBusy
                 }
-                onClick={() => void useTemplate(activeTemplate)}
+                onClick={() => void applyTemplate(activeTemplate)}
               >
                 {activeTemplate.kind === 'snippet'
                   ? '插入当前正文'

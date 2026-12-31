@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { compileFunction } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 
@@ -28,9 +29,9 @@ function setup(t: TestContext) {
   t.after(() => sqlite.close());
   const db = {
     prepare(sql: string) {
-      let bindings: any[] = [];
+      let bindings: SQLInputValue[] = [];
       const statement = {
-        bind(...values: any[]) { bindings = values; return statement; },
+        bind(...values: SQLInputValue[]) { bindings = values; return statement; },
         async first() { return sqlite.prepare(sql).get(...bindings) || null; },
         async all() { return { results: sqlite.prepare(sql).all(...bindings) }; },
         execute() { return { meta: { changes: sqlite.prepare(sql).run(...bindings).changes } }; },
@@ -97,11 +98,11 @@ function setup(t: TestContext) {
   mocks['./publish'] = mocks['@/lib/publish'];
   // Execute the real API handlers and publication checker. Only worker bindings,
   // authentication, unrelated management routes and GitHub writes are replaced.
-  const modules = new Map<string, { exports: any }>();
-  function load(file: string): any {
+  const modules = new Map<string, { exports: Record<string, unknown> }>();
+  function load(file: string): Record<string, unknown> {
     if (modules.has(file)) return modules.get(file)!.exports;
-    const module = { exports: {} };
-    modules.set(file, module);
+    const loaded = { exports: {} };
+    modules.set(file, loaded);
     const source = transpileModule(readFileSync(file, 'utf8'), {
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText;
@@ -112,10 +113,10 @@ function setup(t: TestContext) {
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), `${name}.ts`));
       return nodeRequire(name);
     };
-    new Function('require', 'module', 'exports', source)(require, module, module.exports);
-    return module.exports;
+    compileFunction(source, ['require', 'module', 'exports'], { filename: file })(require, loaded, loaded.exports);
+    return loaded.exports;
   }
-  const routes = load(path.join(root, 'app/api/[...path]/route.ts'));
+  const routes = load(path.join(root, 'app/api/[...path]/route.ts')) as typeof import('../app/api/[...path]/route');
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('', { status: 404 });
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -135,7 +136,7 @@ function setup(t: TestContext) {
   return { sqlite, remote, article, post, get, draft, save, verifyingJob };
 }
 
-test('a late publish POST cannot replace a newer confirmed baseline', async (t) => {
+void test('a late publish POST cannot replace a newer confirmed baseline', async (t) => {
   const h = setup(t);
   const advanced = deferred();
   const release = deferred();
@@ -178,7 +179,7 @@ void test('a late publish error cannot replace a terminal publication state', as
   assert.equal(job.error, null);
 });
 
-test('an old verification starting after a newer confirmation does not adopt its stale blob', async (t) => {
+void test('an old verification starting after a newer confirmation does not adopt its stale blob', async (t) => {
   const h = setup(t);
   const job = h.verifyingJob();
   h.sqlite.prepare('UPDATE drafts SET revision=2,base_sha=?,first_published_at=?').run('blob-2', publishedAt);
@@ -187,7 +188,7 @@ test('an old verification starting after a newer confirmation does not adopt its
   assert.equal(h.draft().base_sha, 'blob-2');
 });
 
-test('a newer confirmation arriving during an old verification read wins the CAS', async (t) => {
+void test('a newer confirmation arriving during an old verification read wins the CAS', async (t) => {
   const h = setup(t);
   const job = h.verifyingJob();
   const reading = deferred();
@@ -211,7 +212,7 @@ test('a newer confirmation arriving during an old verification read wins the CAS
   assert.equal(h.draft().first_published_at, publishedAt);
 });
 
-test('editing during publication still accepts its confirmation when the baseline has not changed', async (t) => {
+void test('editing during publication still accepts its confirmation when the baseline has not changed', async (t) => {
   const h = setup(t);
   const advanced = deferred();
   const release = deferred();

@@ -1,7 +1,9 @@
 import { MERMAID_URL } from '../assets/diagrams/mermaid-theme.mjs';
 import { createRenderQueue, mountDiagram } from '../assets/diagrams/mermaid-renderer.mjs';
 
-const render = createRenderQueue(async () => (await import(MERMAID_URL)).default);
+const moduleUrl = new URL(import.meta.url).searchParams.has('local')
+  ? '../assets/preview/mermaid/mermaid.esm.min.mjs' : MERMAID_URL;
+const render = createRenderQueue(async () => (await import(moduleUrl)).default);
 const mounted = new Map();
 
 function renderDiagrams() {

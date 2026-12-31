@@ -31,10 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from shared.content_contract import COLLECTION_IDS, valid_article_path
-MAX_ARCHIVE = 32 * 1024 * 1024
+from shared.backup_format import (
+    MAX_IMAGES, MAX_PACKAGE as MAX_ARCHIVE, MEDIA, validate_draft, validate_image, version_one,
+)
+
 MAX_CONTENT = 128 * 1024 * 1024
-UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\Z")
-MEDIA = re.compile(r"/api/media/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))")
 COLLECTIONS = set(COLLECTION_IDS)
 
 
@@ -47,9 +48,9 @@ def read_bundle(path: Path, draft_id: str | None = None):
         total = 0
         for entry in archive.infolist():
             name = entry.filename
-            parts = PurePosixPath(name).parts
-            if (not name or name.startswith("/") or "\\" in name
-                    or any(part in {".", ".."} for part in name.split("/"))
+            parts = name.rstrip("/").split("/")
+            if (not name or name != entry.orig_filename or name.startswith("/") or "\\" in name
+                    or any(part in {"", ".", ".."} for part in parts) or entry.flag_bits & 1
                     or any(ord(char) < 32 for char in name)
                     or stat.S_ISLNK(entry.external_attr >> 16)):
                 raise ValueError("ZIP 包含无效文件路径。")
@@ -57,38 +58,44 @@ def read_bundle(path: Path, draft_id: str | None = None):
                 raise ValueError("ZIP 包含重复文件路径。")
             if entry.is_dir():
                 continue
-            if not parts or len(entries) >= 5000:
+            if len(entries) >= 5000:
                 raise ValueError("ZIP 文件数量过多。")
             total += entry.file_size
             if total > MAX_CONTENT or entry.file_size > MAX_ARCHIVE:
                 raise ValueError("ZIP 解压后的内容过大。")
-            entries[name] = archive.read(entry)
-    try:
-        manifest = json.loads(entries["manifest.json"])
-    except (KeyError, UnicodeError, json.JSONDecodeError) as error:
-        raise ValueError("未找到有效 manifest.json，请使用写作室导出的 ZIP。") from error
-    if not isinstance(manifest, dict) or manifest.get("version") != 1:
-        raise ValueError("暂不支持此备份版本。")
-    drafts = manifest.get("drafts")
-    if not isinstance(drafts, list) or not drafts:
-        raise ValueError("备份中没有草稿。")
-    if draft_id:
-        drafts = [draft for draft in drafts if isinstance(draft, dict) and draft.get("id") == draft_id]
-    if len(drafts) != 1:
-        raise ValueError("请导出单篇草稿，或使用 --draft-id 指定其中一篇。")
-    draft = drafts[0]
-    if (not isinstance(draft, dict) or not isinstance(draft.get("id"), str)
-            or not UUID.fullmatch(draft["id"])
-            or any(not isinstance(draft.get(field), str) for field in ("title", "body", "metadata"))):
-        raise ValueError("草稿字段无效。")
-    if len(draft["body"]) > 2 * 1024 * 1024 or len(draft["metadata"]) > 128 * 1024:
-        raise ValueError("草稿内容过大。")
-    images = {}
-    for name in set(MEDIA.findall(draft["body"])):
-        if f"assets/{name}" not in entries:
-            raise ValueError(f"预览包缺少私有图片 {name}，请重新导出。")
-        images[name] = entries[f"assets/{name}"]
-    return draft, images
+            entries[name] = entry
+        try:
+            manifest = json.loads(archive.read(entries["manifest.json"]))
+        except (KeyError, UnicodeError, json.JSONDecodeError) as error:
+            raise ValueError("未找到有效 manifest.json，请使用写作室导出的 ZIP。") from error
+        if not version_one(manifest):
+            raise ValueError("暂不支持此备份版本。")
+        drafts = manifest.get("drafts")
+        if not isinstance(drafts, list) or not drafts:
+            raise ValueError("备份中没有草稿。")
+        if draft_id:
+            drafts = [draft for draft in drafts if isinstance(draft, dict) and draft.get("id") == draft_id]
+        if len(drafts) != 1:
+            raise ValueError("请导出单篇草稿，或使用 --draft-id 指定其中一篇。")
+        draft = drafts[0]
+        validate_draft(draft)
+        if len(draft["metadata"]) > 128 * 1024:
+            raise ValueError("草稿文章信息过大。")
+        # A multi-draft backup may contain many unrelated documents. Only
+        # inflate the manifest and the selected draft's referenced images.
+        names = set(MEDIA.findall(draft["body"]))
+        if len(names) > MAX_IMAGES:
+            raise ValueError("草稿中的私有图片超过 1000 张。")
+        images = {}
+        for name in names:
+            entry = entries.get(f"assets/{name}")
+            if entry is None:
+                raise ValueError(f"预览包缺少私有图片 {name}，请重新导出。")
+            with archive.open(entry) as image:
+                header = image.read(12)
+                validate_image(name, header, entry.file_size)
+                images[name] = header + image.read()
+        return draft, images
 
 
 def target_path(draft):
@@ -158,6 +165,42 @@ def prepare_snapshot(draft, images, root: Path, snapshot: Path):
     return docs, target
 
 
+def stage_preview_renderers(config, root: Path, docs: Path):
+    """Use installed studio packages in the disposable copy, never in public builds."""
+    modules = root / "publisher" / "node_modules"
+    destination = docs / "assets" / "preview"
+
+    def stage(package, files):
+        source = modules / package
+        if not files or not all(path.is_file() for path in files):
+            return False
+        for path in files:
+            target = destination / package / path.relative_to(source / "dist")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+        if (source / "LICENSE").is_file():
+            shutil.copyfile(source / "LICENSE", destination / package / "LICENSE.txt")
+        return True
+
+    mermaid = modules / "mermaid" / "dist"
+    chunks = sorted((mermaid / "chunks" / "mermaid.esm.min").glob("*.mjs"))
+    katex = modules / "katex" / "dist"
+    fonts = sorted(p for p in (katex / "fonts").glob("KaTeX_*") if p.suffix in {".ttf", ".woff", ".woff2"})
+    for index, script in enumerate(config.extra_javascript):
+        if getattr(script, "path", None) == "javascripts/mermaid.js" and chunks:
+            if stage("mermaid", [mermaid / "mermaid.esm.min.mjs", *chunks]):
+                script.path += "?local"
+                logging.info("草稿图表使用本机 Mermaid。")
+        if script == "javascripts/mathjax.js" and fonts:
+            if stage("katex", [katex / "katex.mjs", katex / "katex.min.css", *fonts]):
+                path = "javascripts/preview-math.js"
+                (docs / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(__file__).with_name("preview_math.js"), docs / path)
+                config.extra_javascript[index] = path
+                config.extra_css.append("assets/preview/katex/katex.min.css")
+                logging.info("草稿公式使用本机 KaTeX，无法解析的公式保留原文。")
+
+
 def build_preview(draft, images, root: Path, snapshot: Path, port: int):
     from mkdocs.commands.build import build
     from mkdocs.config import load_config
@@ -174,6 +217,7 @@ def build_preview(draft, images, root: Path, snapshot: Path, port: int):
         config_file=str(root / "mkdocs.yml"), docs_dir=str(docs),
         site_dir=str(site), strict=True,
     )
+    stage_preview_renderers(config, root, docs)
     base_path = urlsplit(config.site_url).path.rstrip("/") + "/"
     config.site_url = f"http://127.0.0.1:{port}{base_path}"
     # Use the copied templates so the result is a consistent content snapshot.
@@ -200,6 +244,11 @@ def build_preview(draft, images, root: Path, snapshot: Path, port: int):
     if errors:
         raise ValueError("预览产物检查未通过：\n" + "\n".join(errors[:20]))
     return site, base_path, config.site_url + page.url
+
+
+class PreviewServer(ThreadingHTTPServer):
+    # Match the live preview when fonts, diagrams and math load at once.
+    request_queue_size = max(ThreadingHTTPServer.request_queue_size, 128)
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
@@ -256,11 +305,11 @@ def main(argv=None):
         site, base_path, url = build_preview(draft, images, ROOT, snapshot, args.port)
         print(f"私有预览构建完成：{url}", flush=True)
         print(f"临时副本保留在：{snapshot}", flush=True)
-        print("这是导出时的快照；继续编辑后请重新导出并运行。外链图片和 CDN 脚本仍需联网。", flush=True)
+        print("这是导出时的快照；继续编辑后请重新导出并运行。外链图片仍需联网。未安装写作室依赖时，公式和图表沿用博客 CDN。", flush=True)
         if args.build_only:
             return 0
         handler = partial(PreviewHandler, directory=str(site), base_path=base_path)
-        with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+        with PreviewServer(("127.0.0.1", args.port), handler) as server:
             print("仅接受本机访问；按 Ctrl+C 停止预览。", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

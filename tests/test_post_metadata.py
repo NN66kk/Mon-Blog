@@ -348,6 +348,24 @@ tags:
                 h1s = [attrs for tag, attrs in parser.headings if tag == "h1"]
                 self.assertEqual(h1s, [{"id": "title", "tabindex": "-1"}])
 
+    def test_read_only_task_controls_have_their_own_names_including_formatted_text(self):
+        page = SimpleNamespace(blog_is_article=True)
+        def task(caption, state=""):
+            return (f'<li class="task-list-item"><label class="task-list-control">'
+                    f'<input type="checkbox" disabled{state}/><span class="task-list-indicator">'
+                    f'</span></label> {caption}</li>')
+
+        nested = task('child <img src="note.png" alt="笔记"/>')
+        text = 'A &amp; B <strong>→</strong> <mark>"标题"</mark>'
+        html = task(f'{text}<ul>{nested}</ul>', " checked") + task("")
+        result = POST_METADATA.on_page_content(html, page, {}, [])
+        self.assertIn('disabled checked aria-label="A &amp; B → &quot;标题&quot;"', result)
+        self.assertIn('disabled aria-label="child 笔记"', result)
+        self.assertIn('disabled aria-label="任务"', result)
+        self.assertIn(text, result)
+        self.assertEqual(POST_METADATA.on_page_content(result, page, {}, []), result)
+        self.assertIn('aria-label="child 笔记"', POST_METADATA.full_text_html(result, "https://example.test/"))
+
     def test_repeated_markdown_h1s_are_demoted_outside_code_fences(self):
         page = SimpleNamespace(blog_is_article=True, blog_is_about=False)
         markdown = "# Title\n\n# Section\n\n```md\n# Code sample\n```\n"
@@ -356,6 +374,26 @@ tags:
 
         self.assertTrue(content.startswith("# Title\n\n## Section"))
         self.assertIn("```md\n# Code sample\n```", content)
+
+
+    def test_title_selection_and_demotions_respect_fence_length_and_indentation(self):
+        page = SimpleNamespace(blog_is_article=True, meta={}, blog_fallback_title="补充标题")
+        code = (
+            "````md\n```sh\n# 示例注释\n```\n```` not a close\n# 仍在示例中\n`````\n"
+            "    # 缩进代码\n~~~sh\n# 另一段代码\n~~~\n"
+        )
+        self.assertEqual(POST_METADATA.on_page_markdown(code, page, {}, []), code)
+        self.assertEqual(page.meta["title"], "补充标题")
+        page.meta.clear()
+        text = code + "# 正文标题\n\n# 小节\n"
+        self.assertEqual(POST_METADATA.on_page_markdown(text, page, {}, []),
+                         code + "# 正文标题\n\n## 小节\n")
+        self.assertNotIn("title", page.meta)
+
+    def test_empty_front_matter_never_consumes_a_later_horizontal_rule(self):
+        markdown = "---\n---\n第一段\n\n---\n下一段"
+        self.assertEqual(POST_METADATA.FRONT_MATTER_RE.sub("", markdown, count=1),
+                         "第一段\n\n---\n下一段")
 
 
 if __name__ == "__main__":

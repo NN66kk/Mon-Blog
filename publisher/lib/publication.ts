@@ -1,6 +1,13 @@
 import { splitMarkdown, REPO } from './content';
-import { readArticle, type GitCall } from './github';
+import { readArticle, gitObject, type GitCall } from './github';
 import { ApiError } from './github';
+type WorkflowRuns = {
+  workflow_runs?: {
+    status: string;
+    conclusion: string | null;
+    head_sha: string;
+  }[];
+};
 
 export type Publication = {
   id: string;
@@ -44,8 +51,8 @@ export async function checkPublication<T extends Publication>(
     return job;
   }
   if (job.state === 'verifying' && job.target_path) {
-    const comparison = await call(
-      `/repos/${REPO}/compare/${job.commit_sha}...main`,
+    const comparison = gitObject<{ status: string }>(
+      await call(`/repos/${REPO}/compare/${job.commit_sha}...main`),
     );
     if (['identical', 'ahead'].includes(comparison.status)) {
       if (job.action === 'delete') {
@@ -103,8 +110,10 @@ export async function checkPublication<T extends Publication>(
     /* The deployment may still be propagating. */
   }
   if (['live', 'failed'].includes(job.state)) return job;
-  const result = await call(
-    `/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${job.commit_sha}&per_page=5`,
+  const result = gitObject<WorkflowRuns>(
+    await call(
+      `/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${job.commit_sha}&per_page=5`,
+    ),
   );
   const run = result.workflow_runs?.[0];
   // A later build may include this deletion after its own build was cancelled.
@@ -113,13 +122,15 @@ export async function checkPublication<T extends Publication>(
     onlineMissing &&
     run?.conclusion !== 'success'
   ) {
-    const deployed = await call(
-      `/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1`,
+    const deployed = gitObject<WorkflowRuns>(
+      await call(
+        `/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1`,
+      ),
     );
     const deployedSha = deployed.workflow_runs?.[0]?.head_sha;
     if (deployedSha) {
-      const comparison = await call(
-        `/repos/${REPO}/compare/${job.commit_sha}...${deployedSha}`,
+      const comparison = gitObject<{ status: string }>(
+        await call(`/repos/${REPO}/compare/${job.commit_sha}...${deployedSha}`),
       );
       if (['identical', 'ahead'].includes(comparison.status)) {
         job.state = 'live';

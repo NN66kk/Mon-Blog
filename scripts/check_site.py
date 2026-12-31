@@ -8,6 +8,7 @@ or expand environment variables. Pass the actual build directory explicitly.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from html.parser import HTMLParser
 from functools import lru_cache
 from datetime import datetime, timezone
@@ -77,6 +78,8 @@ class Page(HTMLParser):
         self.text = []
         self.body_text = []
         self.body_images = 0
+        self.task_control = False
+        self.unnamed_tasks = 0
         self.body_depth = 0
         self.omitted_text = []
         self.heading_depth = 0
@@ -100,6 +103,11 @@ class Page(HTMLParser):
                 self.body_depth += 1
             elif "data-post-body" in attrs:
                 self.body_depth = 1
+        if tag == "label":
+            self.task_control = "task-list-control" in (attrs.get("class") or "").split()
+        if (tag == "input" and self.task_control and attrs.get("type") == "checkbox"
+                and not (attrs.get("aria-label") or attrs.get("aria-labelledby") or "").strip()):
+            self.unnamed_tasks += 1
         if tag == "img" and self.body_depth and not self.omitted_text:
             self.body_images += 1
         if attrs.get("id"):
@@ -124,6 +132,8 @@ class Page(HTMLParser):
         self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
+        if tag == "label":
+            self.task_control = False
         if self.omitted_text and tag == self.omitted_text[-1]:
             self.omitted_text.pop()
         if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} and self.heading_depth:
@@ -160,6 +170,7 @@ class SiteCheck:
         self.private_targets = set()
         self.feed_excluded_targets = set()
         self.feed_expected_dates = {}
+        self.listed_sources = {}
 
     def error(self, source, message):
         item = f"{source}: {message}"
@@ -178,7 +189,11 @@ class SiteCheck:
 
     def target(self, ref, current_url, source, *, required=False):
         """Resolve same-site URLs once; external URLs are never fetched."""
-        parsed = urlsplit(urljoin(current_url, ref))
+        try:
+            parsed = urlsplit(urljoin(current_url, ref))
+        except ValueError:
+            self.error(source, f"invalid URL: {ref!r}")
+            return None
         if parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != self.base.netloc.lower():
             if required:
                 self.error(source, f"URL is outside site_url: {ref!r}")
@@ -215,7 +230,8 @@ class SiteCheck:
         from shared.content_contract import RULES
 
         for path in sorted(docs_dir.rglob("*.md")):
-            text = path.read_text(encoding="utf-8-sig")
+            raw = path.read_bytes()
+            text = raw.decode("utf-8-sig")
             match = FRONT_MATTER.match(text)
             try:
                 metadata = (yaml.safe_load(match.group(1)) or {}) if match else {}
@@ -237,7 +253,10 @@ class SiteCheck:
                 continue
             collections = config.get("extra", {}).get("collections", {})
             collection, _, is_index = _collection_for_src(src_uri, collections)
-            if target in self.pages and collection and not is_index and target not in self.feed_excluded_targets:
+            if (target in self.pages and collection and not is_index and target not in self.feed_excluded_targets
+                    and src_uri != config.get("extra", {}).get("about_page")):
+                blob = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+                self.listed_sources[target] = ("docs/" + src_uri, blob)
                 parts = _publish_parts_from_value(metadata.get("published_at") or metadata.get("cdate") or metadata.get("date")) or _publish_parts_from_src_uri(src_uri)
                 if parts:
                     stamp = datetime.fromisoformat(parts[2])
@@ -255,6 +274,8 @@ class SiteCheck:
         for path, page in self.pages.items():
             relative = path.relative_to(self.site_dir)
             current = urljoin(self.site_url, quote(page_url(relative)))
+            if page.unnamed_tasks:
+                self.error(relative, f"{page.unnamed_tasks} task checkboxes without accessible names")
             for ref, label, line in page.references:
                 self.target(ref, current, f"{relative}:{line} <{label}>")
             # MkDocs' special 404 has no canonical URL and is absent from sitemap.
@@ -289,6 +310,59 @@ class SiteCheck:
             target = self.target(entry["location"], self.site_url, source, required=True)
             if target is not None and target not in self.pages:
                 self.error(source, f"search result is not an HTML page: {entry['location']!r}")
+
+    def inspect_catalogs(self):
+        """The title search and writer catalogs must describe the same public posts."""
+        sources = {src: target for target, (src, _) in self.listed_sources.items()}
+        metadata = {}
+        for name in ("search-posts", "series-posts"):
+            filename = f"assets/{name}.json"
+            try:
+                rows = json.loads((self.site_dir / filename).read_text(encoding="utf-8"))
+                if not isinstance(rows, list):
+                    raise ValueError("expected an array")
+            except (OSError, ValueError) as exc:
+                self.error(filename, f"cannot read article catalog: {exc}")
+                continue
+            seen = set()
+            for index, row in enumerate(rows):
+                source = f"{filename}[{index}]"
+                if not isinstance(row, dict):
+                    self.error(source, "expected an article object")
+                    continue
+                if name == "search-posts":
+                    url = row.get("url")
+                    if not isinstance(url, str) or not url or "?" in url or "#" in url:
+                        self.error(source, "invalid article URL")
+                        continue
+                    target = self.target(url, self.site_url, source, required=True)
+                    if not isinstance(row.get("title"), str) or not row["title"].strip():
+                        self.error(source, "missing article title")
+                    for field in ("collection", "date", "description"):
+                        if field in row and not isinstance(row[field], str):
+                            self.error(source, f"invalid article {field}")
+                else:
+                    path = row.get("path")
+                    target = sources.get(path) if isinstance(path, str) else None
+                    if target and row.get("sha") != self.listed_sources[target][1]:
+                        self.error(source, f"stale source version for {path}")
+                    order = row.get("order")
+                    if order is not None and (type(order) is not int or order < 1):
+                        self.error(source, "invalid series order")
+                if target not in self.listed_sources:
+                    self.error(source, "article outside public listing")
+                    continue
+                if target in seen:
+                    self.error(source, "duplicate article")
+                seen.add(target)
+                topics, series = row.get("topics"), row.get("series")
+                if (not isinstance(topics, list) or not all(isinstance(t, str) for t in topics)
+                        or not isinstance(series, str)):
+                    self.error(source, "invalid topics or series")
+                elif metadata.setdefault(target, (topics, series)) != (topics, series):
+                    self.error(source, "topics or series differ from search catalog")
+            for target in sorted(self.listed_sources.keys() - seen):
+                self.error(filename, f"missing article: {self.listed_sources[target][0]}")
 
     def inspect_sitemap(self):
         try:
@@ -426,6 +500,8 @@ class SiteCheck:
         self.inspect_sources(Path(docs_dir), config)
         self.inspect_html()
         self.inspect_search()
+        if "hooks/post_metadata.py" in config.get("hooks", []):
+            self.inspect_catalogs()
         self.inspect_sitemap()
         self.inspect_feed(config)
         return self.errors
@@ -454,7 +530,7 @@ def main(argv=None):
             print(f"... {len(errors) - max(1, args.max_errors)} additional errors", file=sys.stderr)
         print(f"Site artifact check failed: {len(errors)} errors across {len(check.pages)} HTML pages.", file=sys.stderr)
         return 1
-    print(f"Site artifact check passed: {len(check.pages)} HTML pages; links, anchors, search, sitemap, canonical, draft/private exclusion, static Dataview and configured RSS.")
+    print(f"Site artifact check passed: {len(check.pages)} HTML pages, {len(check.listed_sources)} listed articles; links, anchors, search, sitemap, canonical, draft/private exclusion, static Dataview and configured catalogs/RSS.")
     return 0
 
 

@@ -117,7 +117,7 @@ function setup(t: TestContext) {
   return { sqlite, objects, restore, hooks };
 }
 
-test('export → preview → fresh database/R2 restore preserves content and shared images as new private drafts', async (t) => {
+void test('export → preview → fresh database/R2 restore preserves content and shared images as new private drafts', async (t) => {
   const h = setup(t);
   const bytes = await archive();
   const preview = await previewBackup(bytes);
@@ -177,7 +177,7 @@ test('export → preview → fresh database/R2 restore preserves content and sha
   assert.deepEqual(h.objects.get('someone-else/existing.png'), png);
 });
 
-test('retry is idempotent and leaves later edits untouched; another account gets different private copies', async (t) => {
+void test('retry is idempotent and leaves later edits untouched; another account gets different private copies', async (t) => {
   const h = setup(t);
   const bytes = await archive();
   const preview = await previewBackup(bytes);
@@ -213,7 +213,7 @@ test('retry is idempotent and leaves later edits untouched; another account gets
   assert.equal(h.objects.size, 3);
 });
 
-test('database failure rolls back every draft; retained private uploads are reused on retry', async (t) => {
+void test('database failure rolls back every draft; retained private uploads are reused on retry', async (t) => {
   const h = setup(t);
   const bytes = await archive();
   const preview = await previewBackup(bytes);
@@ -242,7 +242,7 @@ test('database failure rolls back every draft; retained private uploads are reus
   );
 });
 
-test('failed uploads, absent confirmation and changed preview never create drafts', async (t) => {
+void test('failed uploads, absent confirmation and changed preview never create drafts', async (t) => {
   const h = setup(t);
   const bytes = await archive();
   const preview = await previewBackup(bytes);
@@ -263,7 +263,7 @@ test('failed uploads, absent confirmation and changed preview never create draft
   );
 });
 
-test('rejects truncated/corrupted/compressed archives, traversal and duplicate paths', async () => {
+void test('rejects truncated/corrupted/compressed archives, traversal and duplicate paths', async () => {
   const bytes = await archive();
   assert.throws(
     () => readStoredZip(bytes.subarray(0, bytes.length - 1)),
@@ -308,19 +308,19 @@ test('rejects truncated/corrupted/compressed archives, traversal and duplicate p
   await assert.rejects(previewBackup(duplicate), /清单|不一致/);
 });
 
-test('rejects incompatible manifests, duplicate drafts, missing images and inconsistent Markdown', async () => {
+void test('rejects incompatible manifests, duplicate drafts, missing images and inconsistent Markdown', async () => {
   const bytes = await archive();
   for (const mutate of [
-    (data: any) => {
+    (data: { version: number; drafts: typeof drafts }) => {
       data.version = 2;
     },
-    (data: any) => {
+    (data: { version: number; drafts: typeof drafts }) => {
       data.drafts.push(data.drafts[0]);
     },
-    (data: any) => {
+    (data: { version: number; drafts: typeof drafts }) => {
       data.drafts[0].collection = '../elsewhere';
     },
-    (data: any) => {
+    (data: { version: number; drafts: typeof drafts }) => {
       data.drafts[0].title = '清单被编辑';
     },
   ]) {
@@ -354,7 +354,7 @@ test('rejects incompatible manifests, duplicate drafts, missing images and incon
   );
 });
 
-test('enforces archive size both before upload reads and while reading chunked requests', async () => {
+void test('enforces archive size both before upload reads and while reading chunked requests', async () => {
   await assert.rejects(
     readBackupRequest(
       new Request('https://example.test/api/backup/preview', {
@@ -394,7 +394,7 @@ test('enforces archive size both before upload reads and while reading chunked r
   await assert.rejects(draftBackup(Array(101).fill(drafts[0])), /100 篇/);
 });
 
-test('restores legacy v1 imports above ordinary editor limits without truncating title, body or metadata', async (t) => {
+void test('restores legacy v1 imports above ordinary editor limits without truncating title, body or metadata', async (t) => {
   const h = setup(t);
   const historical = {
     id: firstId,
@@ -422,7 +422,7 @@ test('restores legacy v1 imports above ordinary editor limits without truncating
   assert.deepEqual(snapshot, saved);
 });
 
-test('bounds restored text by combined UTF-8 bytes, including multi-byte titles and metadata', async () => {
+void test('bounds restored text by combined UTF-8 bytes, including multi-byte titles and metadata', async () => {
   const maximum = 2 * 1024 * 1024;
   const title = '历史标题';
   const metadata = 'custom: 中文\n';
@@ -437,8 +437,117 @@ test('bounds restored text by combined UTF-8 bytes, including multi-byte titles 
     1,
     'exactly 2 MiB is recoverable',
   );
-  const beyond = new Uint8Array(
-    await (await draftBackup([{ ...record, body: `${body}汉` }])).arrayBuffer(),
+  await assert.rejects(
+    draftBackup([{ ...record, body: body + '汉' }]),
+    /2 MiB/,
   );
+  const beyond = await changedArchive(within, (entries) => {
+    const manifest = JSON.parse(
+      new TextDecoder().decode(entries.get('manifest.json')),
+    );
+    manifest.drafts[0].body += '汉';
+    entries.set(
+      'manifest.json',
+      new TextEncoder().encode(JSON.stringify(manifest)),
+    );
+  });
   await assert.rejects(previewBackup(beyond), /2 MiB/);
+});
+
+void test('export rejects invalid snapshots and a successful HTTP response with unusable image bytes', async () => {
+  for (const invalid of [
+    [],
+    [drafts[0], drafts[0]],
+    [{ ...drafts[0], collection: 'unknown' }],
+  ]) {
+    await assert.rejects(
+      draftBackup(invalid, async () => {
+        throw new Error('unexpected fetch');
+      }),
+      /草稿/,
+    );
+  }
+  for (const value of [
+    'sign in required',
+    new Uint8Array([137, 80, 78, 71, 0, 0, 0, 0, 0, 0, 0, 0]),
+    'GIF89a123456',
+  ]) {
+    await assert.rejects(
+      draftBackup(drafts, async () => new Response(value)),
+      /备份已停止/,
+    );
+  }
+});
+
+void test('oversized text and Markdown stop export before any private image request', async () => {
+  const body = '中'.repeat(600000) + `![私图](/api/media/${imageName})`;
+  const inputs = Array.from({ length: 10 }, () => ({
+    ...drafts[0],
+    id: crypto.randomUUID(),
+    body,
+    source_path: null,
+  }));
+  let requests = 0;
+  await assert.rejects(
+    draftBackup(inputs, async () => {
+      requests++;
+      return new Response(png);
+    }),
+    /32 MB/,
+  );
+  assert.equal(requests, 0);
+});
+
+void test('a chunked image over 5 MB is cancelled even without a content length', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(1024 * 1024));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await assert.rejects(
+    draftBackup(drafts, async () => new Response(stream)),
+    /图片.*备份已停止/,
+  );
+  assert.equal(cancelled, true);
+});
+
+void test('embedded Unicode line separators survive both manifest and Markdown export', async () => {
+  const original = {
+    ...drafts[0],
+    source_path: null,
+    body: '第一行\u2028下一行\u2029另一段',
+  };
+  const zip = new Uint8Array(
+    await (await draftBackup([original])).arrayBuffer(),
+  );
+  const data = JSON.parse(
+    new TextDecoder().decode(readStoredZip(zip).get('manifest.json')),
+  );
+  assert.equal(data.drafts[0].body, original.body);
+  assert.equal((await previewBackup(zip)).drafts.length, 1);
+});
+
+void test('backup manifest keeps preview filenames and excludes internal account and publication fields', async () => {
+  const draft = {
+    ...drafts[0],
+    filename: 'draft.md',
+    revision: 8,
+    updated_at: '2026-11-01T00:00:00Z',
+  };
+  const snapshot = {
+    ...draft,
+    owner: 'demo-identity',
+    base_sha: 'internal',
+    extra: 'runtime only',
+  };
+  const archive = await draftBackup([snapshot], async () => new Response(png));
+  const entries = readStoredZip(new Uint8Array(await archive.arrayBuffer()));
+  const manifest = JSON.parse(
+    new TextDecoder().decode(entries.get('manifest.json')),
+  );
+  assert.deepEqual(manifest.drafts, [draft]);
 });

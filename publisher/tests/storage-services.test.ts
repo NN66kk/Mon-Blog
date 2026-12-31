@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { createArticleIndex } from '../lib/article-index';
-import { createDraftStore } from '../lib/draft-store';
+import { createDraftStore, type DraftRecord } from '../lib/draft-store';
+import { compileFunction } from 'node:vm';
 import * as github from '../lib/github';
 import * as content from '../lib/content';
 import * as management from '../lib/management';
@@ -37,8 +38,10 @@ function setup(
     .sort())
     sqlite.exec(readFileSync(`${migrations}/${file}`, 'utf8'));
   t.after(() => sqlite.close());
+  const queries: string[] = [];
   const db = {
     prepare(sql: string) {
+      queries.push(sql);
       let bindings: SQLInputValue[] = [];
       const statement = {
         bind(...values: SQLInputValue[]) {
@@ -117,22 +120,43 @@ function setup(
       },
     },
   ).outputText;
-  const module = { exports: {} as any };
-  new Function('require', 'exports', 'module', source)(
+  const loaded = { exports: {} as typeof import('../lib/management-server') };
+  compileFunction(source, ['require', 'exports', 'module'])(
     (name: string) => {
       if (!Object.hasOwn(modules, name))
         throw new Error(`Unmocked binding ${name}`);
       return modules[name];
     },
-    module.exports,
-    module,
+    loaded.exports,
+    loaded,
   );
-  const request = async (
-    route: string,
+  type CatalogArticle = {
+    path: string;
+    sha: string;
+    title: string;
+    tags: string[];
+    description: string;
+    indexed: boolean;
+    url: string;
+    owner?: string;
+    id?: string;
+    synced_at?: string;
+    draft_id?: string;
+    index_error?: string;
+  };
+  type ResponseFor<T> = T extends 'articles' | 'article-details'
+    ? { articles: CatalogArticle[]; synced_at: string }
+    : T extends 'backup'
+      ? { drafts: DraftRecord[] }
+      : T extends `drafts/${string}/history`
+        ? { versions: { revision: number }[] }
+        : DraftRecord;
+  const request = async <T extends string>(
+    route: T,
     input?: unknown,
     requestedOwner = owner,
   ) => {
-    const response = (await module.exports.managementRequest(
+    const response = (await loaded.exports.managementRequest(
       route,
       new Request(`https://writer.test/api/${route}`, {
         method: input === undefined ? 'GET' : 'POST',
@@ -140,7 +164,7 @@ function setup(
       }),
       requestedOwner,
     )) as Response;
-    return (await response.json()) as any;
+    return (await response.json()) as ResponseFor<T>;
   };
   function insertDraft(
     id = draftId,
@@ -164,17 +188,18 @@ function setup(
   }
   return {
     sqlite,
-    db,
+    db: typedDb,
     index,
     drafts,
     accounts,
+    queries,
     request,
     insertDraft,
-    management: module.exports,
+    management: loaded.exports,
   };
 }
 
-test('web and shared catalog retain cached fields, stale flags, managed paths and owned draft links', async (t) => {
+void test('web and shared catalog retain cached fields, stale flags, managed paths and owned draft links', async (t) => {
   let treeSha = sha;
   let reads = 0;
   const h = setup(t, async (url, method = 'GET') => {
@@ -200,7 +225,8 @@ test('web and shared catalog retain cached fields, stale flags, managed paths an
   h.insertDraft('22222222-2222-4222-8222-222222222222', 'another-owner', path);
   const web = await h.request('articles');
   assert.equal(web.articles.length, 2);
-  const article = web.articles.find((item: any) => item.path === path);
+  const article = web.articles.find((item) => item.path === path);
+  assert.ok(article);
   assert.equal(article.draft_id, draftId);
   assert.equal(article.indexed, true);
   assert.deepEqual(article.tags, ['索引', '测试']);
@@ -217,7 +243,7 @@ test('web and shared catalog retain cached fields, stale flags, managed paths an
   assert.notEqual(foreign[0].title, '缓存文章');
 });
 
-test('web article-details preserves fresh and cached response contracts without refetching unchanged blobs', async (t) => {
+void test('web article-details preserves fresh and cached response contracts without refetching unchanged blobs', async (t) => {
   let reads = 0;
   const h = setup(t, async (url, method = 'GET') => {
     assert.equal(method, 'GET');
@@ -266,7 +292,45 @@ test('web article-details preserves fresh and cached response contracts without 
   );
 });
 
-test('both index entry points cap blob work at four, preserve request order and reuse owner-specific caches', async (t) => {
+void test('one cache query handles twelve articles and a corrupt row only refreshes its own blob', async (t) => {
+  const items = Array.from({ length: 12 }, (_, n) => ({
+    path: 'docs/B-Notes/index-test-' + n + '.md',
+    sha: n.toString(16).repeat(40),
+  }));
+  let blobs = 0;
+  const h = setup(t, async (url) => {
+    if (url.includes('/git/trees/'))
+      return { tree: items.map((item) => ({ ...item, type: 'blob' })) };
+    blobs++;
+    return blob();
+  });
+  await h.index.details(owner, items);
+  const start = h.queries.length;
+  const results = await h.index.details(owner, [...items].reverse());
+  assert.equal(h.queries.length - start, 1);
+  assert.deepEqual(
+    results.map((row) => row.path),
+    items.map((item) => item.path).reverse(),
+  );
+  assert.equal(blobs, 12);
+  for (const bad of ['[', 'null', '[1]']) {
+    h.sqlite
+      .prepare('UPDATE article_cache SET tags=? WHERE path=?')
+      .run(bad, items[4].path);
+    const pending = (await h.index.list(owner)).filter((row) => !row.indexed);
+    assert.deepEqual(
+      pending.map((row) => row.path),
+      [items[4].path],
+    );
+    const report = await h.index.refresh(owner);
+    assert.equal(report.indexed, 1);
+    assert.equal(report.remaining, 0);
+  }
+  assert.equal(blobs, 15);
+  assert.ok((await h.index.list(owner)).every((row) => row.indexed));
+});
+
+void test('both index entry points cap blob work at four, preserve request order and reuse owner-specific caches', async (t) => {
   const references = Array.from({ length: 9 }, (_, index) => ({
     path: `docs/B-Notes/article-${index}.md`,
     sha: String(index).repeat(40),
@@ -317,7 +381,7 @@ test('both index entry points cap blob work at four, preserve request order and 
   );
 });
 
-test('known indexing failures keep their web/MCP messages and successful siblings, including legacy empty blobs', async (t) => {
+void test('known indexing failures keep their web/MCP messages and successful siblings, including legacy empty blobs', async (t) => {
   const references = ['good', 'yaml', 'large', 'empty', 'missing'].map(
     (kind, index) => ({
       path: `docs/B-Notes/${kind}.md`,
@@ -377,7 +441,7 @@ test('known indexing failures keep their web/MCP messages and successful sibling
   );
 });
 
-test('truncated trees, transport errors and invalid limits still reject without indexing writes', async (t) => {
+void test('truncated trees, transport errors and invalid limits still reject without indexing writes', async (t) => {
   let truncated = true;
   const h = setup(t, async () => {
     if (truncated) return { truncated: true, tree: [] };
@@ -417,7 +481,7 @@ test('truncated trees, transport errors and invalid limits still reject without 
   );
 });
 
-test('shared snapshots and actual history routes preserve ownership, revisions and deleted-draft behavior', async (t) => {
+void test('shared snapshots and actual history routes preserve ownership, revisions and deleted-draft behavior', async (t) => {
   const h = setup(t);
   h.insertDraft();
   await h.management.snapshotDraft(owner, draftId).run();
@@ -429,15 +493,15 @@ test('shared snapshots and actual history routes preserve ownership, revisions a
     1,
   );
   await h.db.batch([
-    h.drafts.snapshotDraft(owner, draftId) as any,
+    h.drafts.snapshotDraft(owner, draftId),
     h.db
       .prepare('UPDATE drafts SET body=?,revision=revision+1 WHERE id=?')
       .bind('第二版正文', draftId),
-    h.drafts.snapshotDraft(owner, draftId) as any,
+    h.drafts.snapshotDraft(owner, draftId),
   ]);
   const history = await h.request(`drafts/${draftId}/history`);
   assert.deepEqual(
-    history.versions.map((version: any) => version.revision),
+    history.versions.map((version) => version.revision),
     [2, 1],
   );
   await assert.rejects(
@@ -484,7 +548,7 @@ test('shared snapshots and actual history routes preserve ownership, revisions a
   );
 });
 
-test('shared filename assignment stays unique under concurrent saves and leaves imported paths untouched', async (t) => {
+void test('shared filename assignment stays unique under concurrent saves and leaves imported paths untouched', async (t) => {
   const h = setup(t);
   h.insertDraft();
   const second = '22222222-2222-4222-8222-222222222222';
@@ -513,4 +577,86 @@ test('shared filename assignment stays unique under concurrent saves and leaves 
       error instanceof github.ApiError && error.status === 404,
   );
   assert.equal(h.accounts.length, 0);
+});
+
+void test('history restore cannot move the first publication to a different collection', async (t) => {
+  const h = setup(t);
+  h.insertDraft();
+  await h.drafts.snapshotDraft(owner, draftId).run();
+  h.sqlite
+    .prepare('UPDATE drafts SET collection=?,revision=2,body=? WHERE id=?')
+    .run('A-Life', '修改内容', draftId);
+  h.sqlite
+    .prepare(
+      'INSERT INTO publications (id,owner,draft_id,revision,state,url,target_path,created_at) VALUES (?,?,?,2,?,?,?,?)',
+    )
+    .run(
+      crypto.randomUUID(),
+      owner,
+      draftId,
+      'preparing',
+      'https://example.test/',
+      'docs/A-Life/261231120000.md',
+      '2026-12-31',
+    );
+  const restored = await h.request('restore-version', {
+    id: draftId,
+    version: 1,
+    revision: 2,
+  });
+  assert.equal(restored.collection, 'A-Life');
+  assert.equal(restored.body, '原始正文');
+  assert.equal(restored.revision, 3);
+});
+
+void test('a failed initial history snapshot rolls back the new copy', async (t) => {
+  const h = setup(t);
+  h.insertDraft();
+  h.sqlite.exec(
+    "CREATE TRIGGER reject_snapshot BEFORE INSERT ON draft_versions BEGIN SELECT RAISE(ABORT,'test failure'); END;",
+  );
+  await assert.rejects(
+    h.request('draft-action', {
+      id: draftId,
+      action: 'duplicate',
+      revision: 1,
+    }),
+    /test failure/,
+  );
+  assert.equal(
+    h.sqlite.prepare('SELECT count(*) AS n FROM drafts').get()?.n,
+    1,
+  );
+});
+
+void test('selected backup reads only active owned drafts and rejects partial results', async (t) => {
+  const h = setup(t);
+  const other = crypto.randomUUID();
+  const archived = crypto.randomUUID();
+  h.insertDraft();
+  h.insertDraft(other, 'another-owner');
+  h.insertDraft(archived);
+  h.sqlite
+    .prepare('UPDATE drafts SET deleted_at=? WHERE id=?')
+    .run('2026-12-15', archived);
+  const selected = await h.request('backup', { ids: [draftId] });
+  assert.deepEqual(
+    selected.drafts.map((d) => d.id),
+    [draftId],
+  );
+  assert.equal((await h.request('backup')).drafts.length, 2);
+  for (const id of [other, archived, crypto.randomUUID()]) {
+    await assert.rejects(
+      h.request('backup', { ids: [draftId, id] }),
+      /备份不完整/,
+    );
+  }
+  for (const ids of [
+    [],
+    [draftId, draftId],
+    ['abc'],
+    Array.from({ length: 101 }, () => crypto.randomUUID()),
+  ]) {
+    await assert.rejects(h.request('backup', { ids }), /100 篇/);
+  }
 });

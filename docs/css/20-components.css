@@ -4,6 +4,10 @@
   line-height: 1.78;
 }
 
+/* Garden captions already use a muted color. Material's extra opacity
+   makes the smaller text hard to read, especially on light paper. */
+.md-typeset small { opacity: 1; }
+
 .md-typeset h1,
 .md-typeset h2,
 .md-typeset h3,

@@ -15,7 +15,7 @@ OMIT_CONTENT = {"script", "style", "iframe", "object", "template"}
 ALLOWED_ATTRIBUTES = {
     "id", "class", "title", "alt", "width", "height", "colspan", "rowspan",
     "scope", "start", "reversed", "type", "checked", "disabled", "datetime",
-    "lang", "dir", "open", "href", "src",
+    "lang", "dir", "open", "href", "src", "aria-label",
 }
 
 

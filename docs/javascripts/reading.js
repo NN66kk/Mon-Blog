@@ -12,11 +12,29 @@
     try { localStorage.setItem(prefix + key, JSON.stringify(value)); return true; }
     catch { return false; }
   }
+  function settings() {
+    const saved = read("settings", {});
+    const result = { ...defaults };
+    for (const [key, choices] of Object.entries({
+      font: ["wenkai", "song", "sans"], size: ["small", "normal", "large"],
+      width: ["narrow", "normal", "wide"], spacing: ["tight", "normal", "loose"],
+      memory: [true, false],
+    })) {
+      if (choices.includes(saved[key])) result[key] = saved[key];
+    }
+    return result;
+  }
+  function isLocalArticle(path) {
+    if (typeof path !== "string" || !path.startsWith(base.pathname)) return false;
+    try {
+      const url = new URL(path, base);
+      return url.origin === base.origin && url.pathname === path && !url.search && !url.hash;
+    } catch { return false; }
+  }
   function historyRows() {
     const rows = read("reading", []);
     return Array.isArray(rows) ? rows.filter(row =>
-      typeof row?.path === "string" && row.path.startsWith(base.pathname)
-      && !row.path.startsWith("//") && !row.path.includes("\\")
+      isLocalArticle(row?.path)
       && typeof row.title === "string" && Number.isFinite(row.progress)
       && row.progress >= 0 && row.progress <= 1
     ).slice(0,12) : [];
@@ -91,7 +109,9 @@
     function change(next) {
       preferences = { ...preferences, ...next };
       apply();
-      if (!save("settings", preferences)) status.textContent = "浏览器未允许本地存储，排版只在本页生效。";
+      const stored = save("settings", preferences);
+      if (!stored) status.textContent = "浏览器未允许本地存储，本次设置只在本页生效。";
+      return stored;
     }
     function focusMode(enabled) {
       document.body.classList.toggle("garden-focus-mode", enabled);
@@ -123,9 +143,10 @@
     dialog.querySelector("[data-reader-reset]").addEventListener("click", () =>
       change({ ...defaults, memory: preferences.memory }));
     memory.addEventListener("change", () => {
-      change({memory: memory.checked});
+      const stored = change({memory: memory.checked});
       suspended = !memory.checked;
       lastPosition = null;
+      if (!stored) return;
       if (memory.checked) status.textContent = "将记录之后的阅读位置。";
       else status.textContent = "已暂停记录，可随时清空已有记录。";
     });
@@ -156,7 +177,7 @@
           !body.isConnected || location.pathname !== path) return;
       const box = body.getBoundingClientRect();
       const top = headerHeight() + 16;
-      if (box.top > top || box.height < innerHeight) return;
+      if (box.height <= 0 || box.top > top) return;
       if (box.bottom <= innerHeight + 8) lastPosition = {progress: 1};
       else {
         const progress = Math.min(.99, Math.max(.01, (top - box.top) / box.height));
@@ -179,16 +200,19 @@
     const previous = tracked && preferences.memory && historyRows().find(row => row.path === path);
     function resume() {
       prompt.hidden = true;
-      const block = previous.count === body.children.length && body.children[previous.index];
+      const block = previous.count === body.children.length
+        && Number.isInteger(previous.index) && previous.index >= 0
+        && Number.isFinite(previous.fraction) && previous.fraction >= 0
+        && body.children[previous.index];
       const box = (block || body).getBoundingClientRect();
-      const amount = block && Number.isFinite(previous.fraction) ? previous.fraction : previous.progress;
+      const amount = block ? previous.fraction : previous.progress;
       window.scrollBy({top: box.top + box.height * amount - headerHeight() - 16, behavior: "instant"});
     }
     const url = new URL(location.href);
     const automatic = url.searchParams.get("resume") === "1";
     if (automatic) {
       url.searchParams.delete("resume");
-      history.replaceState(history.state, "", url);
+      try { history.replaceState(history.state, "", url); } catch { /* Optional URL cleanup. */ }
     }
     if (previous && previous.progress > 0 && previous.progress < 1 && !url.hash) {
       if (automatic) {
@@ -220,11 +244,14 @@
     window.addEventListener("pagehide", flush, options);
     document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); }, options);
     window.addEventListener("storage", event => {
-      if (event.key === prefix + "settings") {
-        preferences = { ...defaults, ...read("settings", {}) };
+      if (event.key === prefix + "settings" || event.key === null) {
+        const wasEnabled = preferences.memory;
+        preferences = settings();
+        if (!preferences.memory) lastPosition = null;
+        if (!wasEnabled && preferences.memory) suspended = false;
         apply();
       }
-      if (event.key === prefix + "reading" && !historyRows().length) {
+      if (event.key === null || (event.key === prefix + "reading" && !historyRows().length)) {
         lastPosition = null;
         prompt.hidden = true;
         suspended = true;
@@ -245,7 +272,7 @@
     dispose = null;
     current = next;
     if (!next) return;
-    preferences = { ...defaults, ...read("settings", {}) };
+    preferences = settings();
     if (next.hasAttribute("data-reading-history")) renderHistory(next);
     else dispose = articleSettings(next);
   }
@@ -253,7 +280,7 @@
   window.addEventListener("storage", event => {
     if (!current?.hasAttribute("data-reading-history")) return;
     if (event.key === prefix + "reading" || event.key === prefix + "settings" || event.key === null) {
-      preferences = { ...defaults, ...read("settings", {}) };
+      preferences = settings();
       renderHistory(current);
     }
   });

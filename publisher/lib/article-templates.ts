@@ -92,13 +92,35 @@ export function syncHeading(
   );
 }
 
-export function dateForInput(value: string) {
+// Legacy notes use both full-year timestamps and YYMMDDhhmm[ss] IDs.
+// Match hooks/post_metadata.py before applying the blog's UTC offset.
+function compactDate(value: string) {
+  const year = Number(value.slice(0, 4));
+  const four = year >= 1900 && year <= 2100;
+  if (!/^\d+$/.test(value) || ![8, 10, 12, 14].includes(value.length)) return '';
+  if ((value.length === 8 || value.length === 14) && !four) return '';
+  const short = value.length === 10 || (value.length === 12 && !four);
+  const digits = ((short ? (Number(value.slice(0, 2)) < 70 ? '20' : '19') : '') + value).padEnd(14, '0');
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T${digits.slice(8, 10)}:${digits.slice(10, 12)}:${digits.slice(12)}`;
+}
+
+export function dateForInput(value?: string | null) {
   if (!value) return '';
-  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value)
-    ? value
-    : value.replace(' ', 'T') +
-      (value.length === 10 ? 'T00:00:00' : '') +
-      timezoneSuffix;
-  const date = new Date(withZone);
+  const text = value.trim();
+  const source = /^\d+$/.test(text) ? compactDate(text) : text;
+  const parts = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::(\d\d)(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/i.exec(source);
+  if (!parts) return '';
+  const wallTime = `${parts[1]}T${parts[2] ?? '00:00'}:${parts[3] ?? '00'}`;
+  // Date silently rolls e.g. February 30 into March. Keep an invalid field
+  // visible as its original YAML instead of displaying a different date.
+  const check = new Date(wallTime + 'Z');
+  if (!Number.isFinite(check.getTime()) || check.toISOString().slice(0, 19) !== wallTime) return '';
+  if (!parts[4]) return wallTime;
+  const date = new Date(wallTime + parts[4]);
   return Number.isNaN(date.getTime()) ? '' : chinaDate(date).slice(0, 19);
+}
+
+export function dateFromFilename(stem: string) {
+  const suffix = stem.slice(stem.lastIndexOf('_') + 1);
+  return (dateForInput(suffix) || dateForInput(suffix.replace(/\D/g, ''))).slice(0, 10);
 }

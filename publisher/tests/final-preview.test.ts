@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
+import { compileFunction } from 'node:vm';
+import { errorMessage } from '../lib/client-api';
 
 const source = ts.createSourceFile(
   'writer.tsx',
@@ -24,16 +26,16 @@ function createHandler(bindings: Record<string, unknown>) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const values = {
-    opening: false, switching: false, uploading: false, publishing: false,
+    errorMessage, opening: false, switching: false, uploading: false, publishing: false,
     previewExporting: false, metadataProblem: () => '',
     setPreviewExporting() {}, setPreviewFilename() {}, setPreviewMessage() {},
     fetch: () => { throw new Error('No live API requests'); },
     ...bindings,
   };
-  return new Function(...Object.keys(values), javascript)(...Object.values(values)) as () => Promise<void>;
+  return compileFunction(javascript, Object.keys(values))(...Object.values(values)) as () => Promise<void>;
 }
 
-test('final preview exports a fixed snapshot of unsaved editor content without saving or publishing', async () => {
+void test('final preview exports a fixed snapshot of unsaved editor content without saving or publishing', async () => {
   const latest = { current: { id: 'draft-A', title: 'unsaved', metadata: '', body: 'current editor body' } };
   const captured: unknown[] = [];
   const downloads: unknown[] = [];
@@ -53,7 +55,7 @@ test('final preview exports a fixed snapshot of unsaved editor content without s
   assert.deepEqual(downloads, [[blob, 'mon-preview-draft-A.zip']]);
 });
 
-test('invalid metadata or an image export failure never downloads a misleading final preview package', async () => {
+void test('invalid metadata or an image export failure never downloads a misleading final preview package', async () => {
   const state = { message: '', busy: false, downloads: 0, backups: 0 };
   const common = {
     latest: { current: { id: 'draft-A', metadata: 'broken' } },

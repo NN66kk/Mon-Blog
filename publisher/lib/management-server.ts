@@ -1,5 +1,5 @@
 import { createArticleIndex } from './article-index';
-import { createDraftStore } from './draft-store';
+import { createDraftStore, type DraftRecord } from './draft-store';
 import {
   account,
   database,
@@ -8,7 +8,15 @@ import {
   ownedDraft,
   response,
 } from './server';
-import { ApiError, commitArticle, readArticle, removeArticle } from './github';
+import {
+  ApiError,
+  commitArticle,
+  readArticle,
+  removeArticle,
+  gitObject,
+  readRepositoryTree,
+  type GitFile,
+} from './github';
 import { articleUrl, REPO, splitMarkdown } from './content';
 import { describeTemplate, TEMPLATE_FOLDER } from './article-templates';
 import {
@@ -67,7 +75,7 @@ export async function managementRequest(
     );
     if (!Array.isArray(entries)) throw new ApiError(400, '模板目录不存在。');
     const selected = entries.filter(
-      (item: any) =>
+      (item: { type: string; path: string; name: string; size: number }) =>
         item.type === 'file' &&
         item.path.startsWith(`${TEMPLATE_FOLDER}/`) &&
         !item.path.slice(TEMPLATE_FOLDER.length + 1).includes('/') &&
@@ -77,9 +85,11 @@ export async function managementRequest(
     if (selected.length > 30)
       throw new ApiError(400, '模板目录超过 30 个文件，请整理后再同步。');
     const templates = await Promise.all(
-      selected.map(async (entry: any) => {
+      selected.map(async (entry: { path: string }) => {
         const path = entry.path.split('/').map(encodeURIComponent).join('/');
-        const file = await call(`/repos/${REPO}/contents/${path}?ref=main`);
+        const file = gitObject<GitFile>(
+          await call(`/repos/${REPO}/contents/${path}?ref=main`),
+        );
         if (
           file.type !== 'file' ||
           file.encoding !== 'base64' ||
@@ -101,14 +111,21 @@ export async function managementRequest(
     const rows = await (
       await account(owner)
     )(`/repos/${REPO}/commits?path=${encodeURIComponent(path)}&per_page=30`);
+    if (!Array.isArray(rows)) throw new ApiError(502, '文章历史暂时无法读取。');
     return response({
-      versions: rows.map((row: any) => ({
-        sha: row.sha,
-        message: row.commit.message.split('\n')[0],
-        date: row.commit.author?.date,
-        author: row.commit.author?.name,
-        url: row.html_url,
-      })),
+      versions: rows.map(
+        (row: {
+          sha: string;
+          html_url: string;
+          commit: { message: string; author?: { name: string; date: string } };
+        }) => ({
+          sha: row.sha,
+          message: row.commit.message.split('\n')[0],
+          date: row.commit.author?.date,
+          author: row.commit.author?.name,
+          url: row.html_url,
+        }),
+      ),
     });
   }
   if (route === 'article-version' && request.method === 'POST') {
@@ -130,9 +147,9 @@ export async function managementRequest(
       throw new ApiError(400, '无法读取这个版本。');
     const source = Buffer.from(previous.content, 'base64').toString('utf8');
     const parsed = splitMarkdown(source);
-    const title = metadataForArticle(path, source).title;
+    const title = metadataForArticle(path, parsed).title;
     const id = crypto.randomUUID();
-    await db
+    const insert = db
       .prepare(
         'INSERT INTO drafts (id,owner,title,collection,body,metadata,source_path,base_sha,revision,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?)',
       )
@@ -146,28 +163,24 @@ export async function managementRequest(
         path,
         current.sha,
         new Date().toISOString(),
-      )
-      .run();
-    await snapshotDraft(owner, id).run();
+      );
+    await db.batch([insert, snapshotDraft(owner, id)]);
     return response(await ownedDraft(owner, id));
   }
   if (route === 'blog-assets' && request.method === 'GET') {
-    const tree = await (
-      await account(owner)
-    )(`/repos/${REPO}/git/trees/main?recursive=1`);
-    if (tree.truncated) throw new ApiError(502, '图片目录超出读取范围。');
+    const tree = await readRepositoryTree(await account(owner));
     return response({
-      assets: tree.tree
+      assets: tree
         .filter(
-          (x: any) =>
+          (x) =>
             x.type === 'blob' &&
             x.path.startsWith('docs/') &&
             /\.(png|jpg|jpeg|gif|webp)$/i.test(x.path),
         )
-        .map((x: any) => ({
+        .map((x) => ({
           path: x.path,
           filename: x.path.split('/').pop(),
-          size: x.size,
+          size: x.size ?? 0,
           url: `https://raw.githubusercontent.com/${REPO}/main/${x.path.split('/').map(encodeURIComponent).join('/')}`,
         })),
     });
@@ -182,11 +195,14 @@ export async function managementRequest(
         .bind(owner)
         .all<{ id: string; source_path: string; updated_at: string }>(),
     ]);
+    const latestDraft = new Map<string, string>();
+    for (const draft of draftRows.results) {
+      if (!latestDraft.has(draft.source_path))
+        latestDraft.set(draft.source_path, draft.id);
+    }
     const articles = catalog.map((article) => ({
       ...article,
-      draft_id:
-        draftRows.results.find((draft) => draft.source_path === article.path)
-          ?.id || null,
+      draft_id: latestDraft.get(article.path) ?? null,
     }));
     return response({ articles, synced_at: new Date().toISOString() });
   }
@@ -227,7 +243,7 @@ export async function managementRequest(
     const now = new Date().toISOString();
     if (action === 'duplicate') {
       const nextId = crypto.randomUUID();
-      await db
+      const insert = db
         .prepare(
           'INSERT INTO drafts (id,owner,title,collection,body,metadata,revision,updated_at) VALUES (?,?,?,?,?,?,1,?)',
         )
@@ -239,9 +255,8 @@ export async function managementRequest(
           portableImages(draft.body, draft.source_path),
           duplicateMetadata(draft.metadata),
           now,
-        )
-        .run();
-      await snapshotDraft(owner, nextId).run();
+        );
+      await db.batch([insert, snapshotDraft(owner, nextId)]);
       return response(await ownedDraft(owner, nextId));
     }
     if ((action === 'trash') === Boolean(draft.deleted_at))
@@ -285,18 +300,26 @@ export async function managementRequest(
         'SELECT * FROM draft_versions WHERE draft_id=? AND owner=? AND revision=?',
       )
       .bind(id, owner, version)
-      .first<any>();
+      .first<Pick<DraftRecord, 'title' | 'collection' | 'body' | 'metadata'>>();
     if (!old) throw new ApiError(404, '找不到这个历史版本。');
     const now = new Date().toISOString();
     const results = await db.batch([
       snapshotDraft(owner, id),
       db
         .prepare(
-          'UPDATE drafts SET title=?,collection=?,body=?,metadata=?,revision=revision+1,updated_at=? WHERE id=? AND owner=? AND revision=? AND deleted_at IS NULL',
+          // Keep the publication target stable even if the first submission
+          // starts after the history request reads this draft.
+          `UPDATE drafts SET title=?,
+            collection=CASE WHEN source_path IS NOT NULL OR EXISTS (
+              SELECT 1 FROM publications WHERE owner=drafts.owner
+              AND draft_id=drafts.id AND state <> 'failed'
+            ) THEN collection ELSE ? END,
+            body=?,metadata=?,revision=revision+1,updated_at=?
+            WHERE id=? AND owner=? AND revision=? AND deleted_at IS NULL`,
         )
         .bind(
           old.title,
-          draft.source_path ? draft.collection : old.collection,
+          old.collection,
           old.body,
           old.metadata,
           now,
@@ -310,13 +333,39 @@ export async function managementRequest(
       throw new ApiError(409, '草稿已有新版本，请重新打开后再恢复。');
     return response(await ownedDraft(owner, id));
   }
-  if (route === 'backup' && request.method === 'GET') {
-    const rows = await db
-      .prepare(
-        'SELECT id,title,collection,body,metadata,revision,source_path,updated_at,deleted_at FROM drafts WHERE owner=? ORDER BY updated_at DESC',
+  if (
+    route === 'backup' &&
+    (request.method === 'GET' || request.method === 'POST')
+  ) {
+    // A selected export should never require transferring the entire archive.
+    const query =
+      'SELECT id,title,collection,body,metadata,revision,source_path,updated_at,deleted_at FROM drafts WHERE owner=?';
+    let ids: string[] | undefined;
+    if (request.method === 'POST') {
+      const selection: unknown = (await jsonBody(request))?.ids;
+      if (
+        !Array.isArray(selection) ||
+        !selection.length ||
+        selection.length > 100 ||
+        selection.some((id) => typeof id !== 'string' || !UUID.test(id)) ||
+        new Set(selection).size !== selection.length
       )
-      .bind(owner)
-      .all();
+        throw new ApiError(400, '请选择 1 至 100 篇不同的草稿。');
+      ids = selection;
+    }
+    const rows = ids
+      ? await db
+          .prepare(
+            `${query} AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC`,
+          )
+          .bind(owner, JSON.stringify(ids))
+          .all()
+      : await db.prepare(`${query} ORDER BY updated_at DESC`).bind(owner).all();
+    if (ids && rows.results.length !== ids.length)
+      throw new ApiError(
+        409,
+        '选中的草稿已发生变化，请刷新后重新选择，避免备份不完整。',
+      );
     return response({
       version: 1,
       exported_at: new Date().toISOString(),
@@ -339,14 +388,18 @@ export async function managementRequest(
         'SELECT name,archived_at,original_name FROM media_entries WHERE owner=?',
       )
       .bind(owner)
-      .all<any>();
+      .all<{
+        name: string;
+        archived_at: string | null;
+        original_name: string | null;
+      }>();
     const entriesByName = new Map(
       entries.results.map((item) => [item.name, item]),
     );
     const refs = await db
       .prepare('SELECT id,title,body,deleted_at FROM drafts WHERE owner=?')
       .bind(owner)
-      .all<any>();
+      .all<Pick<DraftRecord, 'id' | 'title' | 'body' | 'deleted_at'>>();
     return response({
       media: listed.objects
         .filter((object) => names.includes(object.key.split('/').pop()!))
@@ -405,7 +458,9 @@ export async function managementRequest(
   }
   if (route === 'connection-check' && request.method === 'POST') {
     const call = await account(owner);
-    const repo = await call(`/repos/${REPO}`);
+    const repo = gitObject<{ permissions?: { push?: boolean } }>(
+      await call(`/repos/${REPO}`),
+    );
     await call(`/repos/${REPO}/git/ref/heads/main`);
     let actions = true;
     let warning = '';
@@ -468,7 +523,13 @@ export async function managementRequest(
           "SELECT * FROM article_trash WHERE id=? AND owner=? AND state='removed'",
         )
         .bind(String(input.trash_id), owner)
-        .first<any>();
+        .first<{
+          id: string;
+          path: string;
+          title: string;
+          content: string;
+          original_sha: string;
+        }>();
       if (!trash || !managedPath(trash.path))
         throw new ApiError(404, '文章尚未确认下线，或已经恢复。');
       ({ path, title, content } = trash);

@@ -5,7 +5,7 @@ import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 import { COLLECTION_TAGS, CONTENT_RULES } from './content';
 import type { LocalDraft } from './draft-recovery';
-import { metadataDocument, metadataProblem } from './editor-content';
+import { inspectMetadata } from './editor-content';
 import { privateImages } from './management';
 
 export const IMAGE_COUNT_LIMIT = 12;
@@ -108,9 +108,9 @@ export function inspectDraft(draft: LocalDraft) {
   const warnings: string[] = [];
   if (!draft.title.trim() || !draft.body.trim())
     errors.push('请填写文章标题和正文。');
-  const problem = metadataProblem(draft.metadata);
+  const { problem, data: parsed } = inspectMetadata(draft.metadata);
   if (problem) errors.push(problem);
-  const data = problem ? {} : metadataDocument(draft.metadata).toJSON();
+  const data = problem ? {} : parsed;
   const { series, order, hasOrder } = seriesPosition(data);
   if (series && hasOrder && !order)
     errors.push('系列序号 series_order 必须为正整数。');

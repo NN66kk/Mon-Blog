@@ -1,6 +1,6 @@
 import { composeMarkdown, relativeAsset, REPO } from './content';
 import { ApiError, commitArticle, readArticle, type GitAsset, type GitCall } from './github';
-import { privateImages } from './management';
+import { privateImages, rewritePrivateImages } from './management';
 import { IMAGE_COUNT_LIMIT, IMAGE_BYTE_LIMIT } from './publish-check';
 
 type DraftToPublish = {
@@ -44,12 +44,11 @@ export async function publishDraft(
   }
   if (names.filter(name => !published.has(name)).length > IMAGE_COUNT_LIMIT) throw new ApiError(400, '每次发布最多支持 12 张新图片。');
   const assets: GitAsset[] = [];
-  let body = draft.body;
+  const body = rewritePrivateImages(draft.body, name => relativeAsset(path, `${assetFolder}/${name}`));
   let total = 0;
   for (const name of names) {
     const assetPath = `${assetFolder}/${name}`;
     const existingSha = published.get(name);
-    body = body.replaceAll(`/api/media/${name}`, relativeAsset(path, assetPath));
     if (existingSha) {
       // Reuse immutable Git blobs so old images consume neither upload quota
       // nor R2 reads, and remain in the article's commit if the branch changes.

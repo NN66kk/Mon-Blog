@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from email.utils import format_datetime
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ from hooks.reading_paths import (
     connect_backlinks, load_curation,
 )
 
-FRONT_MATTER_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
+FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.M)
 FENCED_CODE_RE = re.compile(r"^\s*(```|~~~).*?^\s*\1\s*$", re.MULTILINE | re.DOTALL)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 OBSIDIAN_EMBED_RE = re.compile(r"!\[\[[^\]]+\]\]")
@@ -38,13 +39,18 @@ MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
 MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")
 INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+TASK_CONTROL_RE = re.compile(
+    r'(?P<input><label class="task-list-control"><input type="checkbox" disabled(?: checked)?)'
+    r'(?P<rest>/><span class="task-list-indicator"></span></label>)'
+    r'(?P<caption>.*?)(?=</(?:li|p)>|<(?:ol|ul)\b|\Z)', re.DOTALL,
+)
 MARKDOWN_PREFIX_RE = re.compile(r"^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)")
 TABLE_DIVIDER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?(?:\s*\|\s*:?-{3,}:?)*\s*\|?\s*$")
 TEMPLATE_RE = re.compile(r"<%.*?%>", re.DOTALL)
 LEADING_H1_RE = re.compile(r"\A\s*<h1\b[^>]*>.*?</h1>\s*", re.DOTALL)
 H1_OPEN_RE = re.compile(r"<h1(?P<attributes>\b[^>]*)>")
-ATX_H1_RE = re.compile(r"^(?P<indent>\s*)#(?!#)(?P<space>\s+)")
-FENCE_START_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})")
+ATX_H1_RE = re.compile(r"^(?P<indent> {0,3})#(?P<space>[ \t]+)(?=\S)")
+FENCE_START_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\r\n]*)")
 COLLECTION_KEYS = tuple(CONTRACT["extra"]["collections"])
 NON_PUBLIC_STATUSES = set(RULES["non_public_statuses"])
 UNLISTED_STATUSES = set(RULES["unlisted_statuses"])
@@ -865,11 +871,6 @@ def on_page_markdown(markdown, page, config, files):
     ):
         return markdown
 
-    # MkDocs re-reads front matter after on_nav. Keep a future author's own
-    # heading or title in preference to the label for a legacy filename.
-    fallback = getattr(page, "blog_fallback_title", "")
-    if fallback and not page.meta.get("title") and not re.search(r"^#\s+", markdown, re.M):
-        page.meta["title"] = fallback
     lines: list[str] = []
     first_h1_seen = False
     active_fence = ""
@@ -877,9 +878,11 @@ def on_page_markdown(markdown, page, config, files):
         fence_match = FENCE_START_RE.match(line)
         if fence_match:
             fence = fence_match.group("fence")
+            info = fence_match.group("info").strip()
             if not active_fence:
-                active_fence = fence[0]
-            elif fence[0] == active_fence:
+                if fence[0] != "`" or "`" not in info:
+                    active_fence = fence
+            elif not info and fence.startswith(active_fence):
                 active_fence = ""
             lines.append(line)
             continue
@@ -894,7 +897,40 @@ def on_page_markdown(markdown, page, config, files):
             else:
                 first_h1_seen = True
         lines.append(line)
+    # A code sample containing "# ..." must not suppress an editorial label.
+    fallback = getattr(page, "blog_fallback_title", "")
+    if fallback and not first_h1_seen and not page.meta.get("title"):
+        page.meta["title"] = fallback
     return "".join(lines)
+
+
+class _TaskCaption(HTMLParser):
+    """Plain text of one generated task, excluding any nested list."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.parts.append(dict(attrs).get("alt") or "")
+        elif tag == "br":
+            self.parts.append(" ")
+
+
+def _name_task_control(match):
+    # Tasklist puts the text *after* a label containing only its indicator.
+    # Leave the visible markup and disabled/checked flags exactly as written.
+    parser = _TaskCaption()
+    parser.feed(match["caption"])
+    parser.close()
+    name = " ".join("".join(parser.parts).split()) or "任务"
+    if len(name) > 160:
+        name = name[:159] + "…"
+    return f'{match["input"]} aria-label="{escape(name, quote=True)}"{match["rest"]}{match["caption"]}'
 
 
 def on_page_content(html, page, config, files):
@@ -923,6 +959,8 @@ def on_page_content(html, page, config, files):
         content = html[leading_h1.end():]
     else:
         content = html
+    if "task-list-control" in content:
+        content = TASK_CONTROL_RE.sub(_name_task_control, content)
     content = H1_OPEN_RE.sub(r"<h2\g<attributes>>", content)
     return content.replace("</h1>", "</h2>")
 
