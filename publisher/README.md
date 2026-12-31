@@ -20,10 +20,12 @@
 
 ## 本地运行
 
+推荐使用 Node.js 24。Worker 开发工具要求至少 22.19.0。首次运行或更新锁文件后，在 `publisher/` 内使用 `npm ci` 安装经过验证的依赖。图表版本与 `shared/diagrams/mermaid-theme.mjs` 保持一致，公式预览和整页预览共用同一版 KaTeX。
+
 独立验收 MCP 可运行 `npm run dev:mcp`。它在临时目录启动仅本机可访问的热重载服务，使用全新的本地 D1/R2，并自动应用迁移；不读取项目环境文件或托管配置，不连接线上数据库。终端会输出地址与临时数据路径。本地模拟身份可以管理测试密钥和草稿，读取/发布真实博客仍需要已配置的 GitHub 连接。每次启动默认创建新的临时数据，不清理以往的数据。
 
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
 

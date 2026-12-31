@@ -6,6 +6,8 @@
 
 ## 本地预览
 
+推荐使用与线上构建一致的 Python 3.12 和 Node.js 24。Python 3.11.5 及以上会安装与线上相同的 Markdown 和 PyMdown 渲染版本。旧环境仍可预览，但部分连续的 `=`、`^` 标记和由此生成的搜索文本可能有差异。
+
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt

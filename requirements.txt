@@ -2,3 +2,6 @@ mkdocs==1.6.1
 mkdocs-material==9.7.4
 mkdocs-roamlinks-plugin==0.3.2
 jieba==0.42.1
+# Use the same inline markup and task-list rendering locally and on Pages.
+Markdown==3.11.5; python_full_version >= "3.11.5"
+pymdown-extensions==14.1; python_full_version >= "3.11.5"

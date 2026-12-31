@@ -85,8 +85,9 @@ delete process.env.CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH;
 delete process.env.CLOUDFLARE_ENV;
 
 if (!checkBuild) {
-  const { Miniflare } = await import('miniflare');
-  const bootstrap = new Miniflare({
+  const { Miniflare, convertV4MiniflareOptions } = await import('miniflare');
+  // Match the Vite plugin's Miniflare adapter and its v3 persistence directory.
+  const bootstrapOptions = convertV4MiniflareOptions({
     name: 'mon-blog-isolated-preview',
     host: '127.0.0.1',
     port: 0,
@@ -94,10 +95,12 @@ if (!checkBuild) {
     script:
       'export default { fetch() { return new Response("Local database bootstrap"); } };',
     compatibilityDate: '2026-05-15',
-    defaultPersistRoot: join(stateRoot, 'v3'),
+    resourcePersistencePath: join(stateRoot, 'v3'),
+    cf: false,
     d1Databases: { DB: databaseId },
     telemetry: { enabled: false },
   });
+  const bootstrap = new Miniflare(bootstrapOptions);
   try {
     const database = await bootstrap.getD1Database('DB');
     const migrationDir = join(publisherRoot, 'drizzle');

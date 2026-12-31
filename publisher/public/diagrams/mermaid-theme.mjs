@@ -1,5 +1,5 @@
 // Shared by the writing room and the generated blog (hooks/mermaid_assets.py).
-export const MERMAID_VERSION = '12.1.0';
+export const MERMAID_VERSION = '12.4.1';
 export const MERMAID_URL = `https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.esm.min.mjs`;
 
 export function diagramConfig(dark = false) {

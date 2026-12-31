@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ReactMarkdown from 'react-markdown';
+import rehypeKatex from 'rehype-katex';
+import remarkMath from 'remark-math';
 import { MarkdownCodeBlock } from '../components/markdown-code-block';
 import { createRenderQueue } from '../public/diagrams/mermaid-renderer.mjs';
 import {
@@ -9,6 +11,19 @@ import {
   MERMAID_VERSION,
 } from '../public/diagrams/mermaid-theme.mjs';
 import packageJson from '../package.json';
+
+void test('the shared KaTeX runtime renders inline and display math and preserves code', () => {
+  const html = renderToStaticMarkup(
+    <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+      {'正文 $a^2$\n\n$$\n\\frac{1}{2}\n$$\n\n`$literal$`'}
+    </ReactMarkdown>,
+  );
+  assert.equal(html.match(/class="katex"/g)?.length, 2);
+  assert.match(html, /class="katex-display"/);
+  assert.match(html, /<mfrac>/);
+  assert.match(html, /<code>\$literal\$<\/code>/);
+  assert.doesNotMatch(html, /katex-error/);
+});
 
 void test('Mermaid fences use the diagram component while ordinary and inline code survive', () => {
   const html = renderToStaticMarkup(
