@@ -1,0 +1,304 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>Mon's Digital Garden</title>
+    <link>https://nn66kk.github.io/Mon-Blog/</link>
+    <description>Mon 的学习笔记、生活记录与行旅札记。</description>
+    <language>zh-CN</language>
+    <atom:link href="https://nn66kk.github.io/Mon-Blog/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>从写代码到做研究，GPT-Ada 能做到哪一步？</title>
+      <link>https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/</link>
+      <guid isPermaLink="true">https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/</guid>
+      <pubDate>Tue, 22 Dec 2026 00:20:35 +0800</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;GPT-Ada 是 OpenAI 于 2026 年 12 月 21 日公布的一款推理模型，主要用于软件开发、工程设计和科学研究。&lt;/strong&gt; 给它一个明确的目标，它可以提出几种方案，借助工具逐一试验，再根据结果决定下一步怎么做。&lt;/p&gt;
+&lt;p&gt;OpenAI 用一架钢琴演示了这个过程。&lt;/p&gt;
+&lt;p&gt;在实验中，GPT-Ada 控制一台机器人弹奏柴可夫斯基的《糖梅仙子之舞》。其中一段旋律有 59 个音，机器人起初漏弹了 12 个。研究人员给出反馈后，GPT-Ada 先在模拟环境中尝试不同的指法，再让机器人在真实的钢琴上试弹。不到 20 分钟，这段旋律里的 59 个音就全都弹对了。&lt;/p&gt;
+&lt;p&gt;弹琴时，对照乐谱就能知道漏了哪个音。但开发软件、设计芯片，甚至研究一个尚无定论的物理问题，往往有好几条路可走。GPT-Ada 能自己做哪些决定，又需要人在哪些环节把关？&lt;/p&gt;
+&lt;h2 id="gpt-adavoyager-codex"&gt;一、GPT-Ada、Voyager 和 Codex 有什么关系？&lt;/h2&gt;
+&lt;p&gt;假设一家企业想让 GPT-Ada 帮忙开发软件，它可以申请加入 &lt;a href="https://openai.com/index/voyager/"&gt;Voyager 计划&lt;/a&gt;。获得相应权限后，工程师就可以在 Codex 中使用 GPT-Ada。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;名称&lt;/th&gt;
+&lt;th&gt;具体作用&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;GPT-Ada&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;&lt;strong&gt;模型&lt;/strong&gt;，负责分析问题、提出方案和编写代码&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Voyager&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;&lt;strong&gt;合作计划&lt;/strong&gt;，面向企业和科研机构，首个开放的模型是 GPT-Ada&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Codex&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;&lt;strong&gt;编程工具&lt;/strong&gt;，为模型提供读写代码、运行程序和检查结果的环境&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;在 Codex 中，GPT-Ada 可以把一个大项目拆成多项小任务，交给多个 AI 智能体同时处理。每个智能体都像一名能独立干活的助手，有的负责写代码，有的负责测试，还有的专门排查错误。&lt;/p&gt;
+&lt;h2 id="gpt-ada_1"&gt;二、GPT-Ada 能完成哪些工程任务？&lt;/h2&gt;
+&lt;h3 id="1-javascript"&gt;1. 用两天时间开发一个 JavaScript 引擎&lt;/h3&gt;
+&lt;p&gt;玩游戏可以随时存档，运行中的程序能不能也这样做？&lt;/p&gt;
+&lt;p&gt;这是 OpenAI 一名工程师遇到的实际问题。有些程序调用外部工具后，要等一段时间才能拿到结果。如果服务器恰好在这时停机维护，工程师希望能先把程序的运行状态保存下来。等服务器重启，程序就能从中断处接着运行。&lt;/p&gt;
+&lt;p&gt;为了实现这个目标，工程师决定开发一个新的 JavaScript 引擎，也就是负责执行 JavaScript 代码的软件。他确定了基本架构和验收标准，要求用安全的 Rust 代码实现全部功能，且不依赖第三方软件库。&lt;/p&gt;
+&lt;p&gt;在 GPT-Ada 的协调下，约 70 个智能体同时开工，两天就写出了这款引擎的第一个可运行版本。它叫 &lt;a href="https://github.com/openai/jillclimb"&gt;jillclimb&lt;/a&gt;，源代码已经公开。&lt;/p&gt;
+&lt;p&gt;工程师一共选了近 10 万项测试来检查引擎能否正确执行代码。根据 OpenAI 公布的&lt;a href="https://voyager-javascript.openai.chatgpt.site/"&gt;开发记录&lt;/a&gt;，测试通过率的变化大致如下。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;开发用时&lt;/th&gt;
+&lt;th&gt;测试通过率&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;3 小时&lt;/td&gt;
+&lt;td&gt;59%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;9.5 小时&lt;/td&gt;
+&lt;td&gt;97%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;45.5 小时&lt;/td&gt;
+&lt;td&gt;98%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;从 59% 提高到 97%，只用了 6 个半小时。再往上提高约 1 个百分点，却花了 36 个小时。&lt;strong&gt;这个项目最费时间的部分，恰恰出现在绝大多数测试都已通过之后。&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;还有两个细节容易被忽略。项目虽然只用了两天，但所有智能体的工作时间加在一起超过了 3,000 小时。官方图表中最终的 100% 通过率，也包含了其他模型的后续贡献。目前，开源仓库仍将这款引擎列为实验项目。&lt;/p&gt;
+&lt;h3 id="2"&gt;2. 在面积有限的芯片上，让处理器跑得更快&lt;/h3&gt;
+&lt;p&gt;给处理器增加电路，可以让它同时完成更多工作，代价是占用更多芯片面积。如果面积不能再增加，还有办法提高性能吗？&lt;/p&gt;
+&lt;p&gt;OpenAI 要求 GPT-Ada 在限定面积内设计一个 64 位 RISC-V 处理器核心。新设计既要正确执行规定的指令，又要比已有的参考设计更快。至于内部电路如何安排，由 GPT-Ada 自己决定。&lt;/p&gt;
+&lt;p&gt;在最高推理强度下，GPT-Ada 提交的设计中有 90% 满足了全部要求。&lt;/p&gt;
+&lt;p&gt;这些设计比原来快多少？研究人员以每秒能执行的指令数为标准，比较了 GPT-Ada 和 GPT-6.3 Astra 各自通过测试的方案。结果显示，GPT-Ada 设计的处理器平均每秒能执行的指令数是参考核心的 &lt;strong&gt;5 倍&lt;/strong&gt;，GPT-6.3 Astra 的对应成绩是 &lt;strong&gt;2.1 倍&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;这两个数字都来自计算机仿真和设计工具的估算。芯片制造出来以后究竟能跑多快，还得在实物上测试。&lt;/p&gt;
+&lt;h3 id="3-gpu"&gt;3. 不换硬件，让同一批 GPU 完成更多计算&lt;/h3&gt;
+&lt;p&gt;即使硬件已经确定，软件怎么写也会影响运行效率。比如，两项计算如果互不依赖，就有可能同时进行，从而减少等待时间。&lt;/p&gt;
+&lt;p&gt;OpenAI 用 GPT-Ada 优化了 Codex 背后的计算程序。据&lt;a href="https://openai.com/index/voyager/"&gt;官方公布的结果&lt;/a&gt;，在响应延迟相近的情况下，GPT-6.3 Astra 的吞吐量提高了 &lt;strong&gt;30% 以上&lt;/strong&gt;。&lt;/p&gt;
+&lt;p&gt;吞吐量衡量的是系统在一段时间内能完成多少工作。这就像一家餐厅调整了后厨分工，每小时能做的饭从 100 份增加到 130 多份，但每位顾客等餐的时间可能和以前差不多。&lt;/p&gt;
+&lt;h3 id="4"&gt;4. 让游戏里的木鸭碎得更自然&lt;/h3&gt;
+&lt;p&gt;在游戏&lt;a href="https://openai.com/index/next-generation-game-development/"&gt;《Bite Size Town》&lt;/a&gt;里，玩家可以把眼前的物品一口口咬碎。随着玩家操控的角色越长越大，同一只木鸭起初可能只被咬掉一小块，后来却能被一口咬断。&lt;/p&gt;
+&lt;p&gt;要让这一幕看起来真实，开发者还得处理一个容易忽略的细节。&lt;strong&gt;如果把碎块拼回去，接缝两边的木纹应该能对上。&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;GPT-Ada 为木鸭制作了 16 个大块和 37 个小碎片，逐一调整表面的木纹，让纹路能从一块自然延伸到另一块。它还把小碎片分组，交给虚幻引擎的物理系统模拟木鸭在不同受力情况下的破裂过程。&lt;/p&gt;
+&lt;h2 id="_1"&gt;三、遇到没有标准答案的科学问题，它能帮上什么忙？&lt;/h2&gt;
+&lt;p&gt;OpenAI 同期公布了 GPT-Ada 参与的&lt;a href="https://openai.com/index/gpt-ada-physics/"&gt;两项理论物理研究&lt;/a&gt;。其中一篇论文专门用了一节，记录研究人员如何发现 AI 推导中的疑点，又如何与它一起补全论证。&lt;/p&gt;
+&lt;h3 id="_2"&gt;宇宙学研究中的稳定性问题&lt;/h3&gt;
+&lt;p&gt;物理学家尝试用 M 理论描述宇宙的加速膨胀。按照这一理论，除了我们熟悉的三个空间维度，还可能存在一些卷曲得极小的额外维度。&lt;/p&gt;
+&lt;p&gt;要让这个模型保持稳定，物理学家得回答一个关键问题。假如某个额外维度被稍稍拉大，它会恢复原状，还是会继续扩大？&lt;/p&gt;
+&lt;p&gt;根据&lt;a href="https://arxiv.org/pdf/2612.30255"&gt;论文第 1.2 节&lt;/a&gt;的记录，研究过程大致分为三步。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;AI 提出思路。&lt;/strong&gt; GPT-Ada 把几项已有研究中的方法结合起来，提出了一种新的理论模型，并给出了初步的稳定性论证。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;研究人员找出疑点。&lt;/strong&gt; 初步推导假定，某些因素对稳定性的影响很小。研究人员追问，这些影响最大能有多大？把它们都考虑进去，结论还成立吗？&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;双方进一步验证。&lt;/strong&gt; 研究人员提出新的计算方法，AI 据此简化模型、继续推导。团队又用手工估算和数值计算交叉核对了结果。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;这项工作给出了一个在特定假设下能够维持稳定的理论模型。至于它能否解释我们所处的宇宙为什么加速膨胀，仍有待研究。&lt;/p&gt;
+&lt;h3 id="_3"&gt;粒子物理模拟中的额外粒子&lt;/h3&gt;
+&lt;p&gt;为了在计算机上模拟粒子的运动，物理学家常把连续的空间划分成网格。这样做方便了计算，却可能在模型里引入一些多余的“镜像粒子”，干扰模拟结果。&lt;/p&gt;
+&lt;p&gt;在这篇&lt;a href="https://cdn.openai.com/pdf/e30847dd-30ae-4b10-94c2-d0797c97be47/hamiltonian-formulation-of-chiral-lattice-gauge-theories.pdf"&gt;粒子物理论文&lt;/a&gt;中，GPT-Ada 参与了一项关键证明。研究表明，只要满足特定条件，就能避免这些镜像粒子干扰低能量范围内的计算。&lt;/p&gt;
+&lt;p&gt;两篇论文目前都以预印本形式公开，结论仍有待同行检验。&lt;strong&gt;AI 可以提出新思路，参与推导和计算。研究人员则要判断假设是否合理、证据是否充分，以及结论究竟适用于哪些情况。&lt;/strong&gt;&lt;/p&gt;
+&lt;h2 id="gpt-ada-gpt-63-astra"&gt;四、GPT-Ada 比 GPT-6.3 Astra 强多少？&lt;/h2&gt;
+&lt;p&gt;从 OpenAI 公布的评测看，&lt;strong&gt;GPT-Ada 在优化底层计算程序和排查科研实验故障方面得分更高，两款模型在机器学习竞赛中的表现则很接近。&lt;/strong&gt;&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;评测项目&lt;/th&gt;
+&lt;th&gt;GPT-6.3 Astra&lt;/th&gt;
+&lt;th&gt;GPT-Ada&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;排查科研实验故障（平均得分率）&lt;/td&gt;
+&lt;td&gt;82.58%&lt;/td&gt;
+&lt;td&gt;85.90%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;优化底层计算程序（平均得分率）&lt;/td&gt;
+&lt;td&gt;90.04%&lt;/td&gt;
+&lt;td&gt;95.19%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;机器学习竞赛（平均百分位）&lt;/td&gt;
+&lt;td&gt;97.54&lt;/td&gt;
+&lt;td&gt;97.33&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;数据来自 &lt;a href="https://deploymentsafety.openai.com/gpt-ada"&gt;GPT-Ada 官方评测报告&lt;/a&gt;的表 5，取各模型在不同推理设置下的最佳成绩。前两项允许部分得分，最后一项衡量相对排名。换成更直观的说法，在 72 项机器学习竞赛中，两款模型的解题方案平均都超过了约 97% 的参照方案。&lt;/p&gt;
+&lt;p&gt;不过，单项评测得分再高，也难以反映整个项目的难度。研究人员发现，两项开发任务分开布置时，GPT-Ada 都能完成。把它们合在一起，要求 GPT-Ada 先完成第一项再接着做第二项，最终结果却没能达到要求。&lt;/p&gt;
+&lt;p&gt;因此，面对一环扣一环的复杂任务，仍有必要在关键步骤检查结果。比如让 AI 重写程序、提高运行速度，就要先拿同一批数据分别跑一遍新旧版本，看看计算结果是否一致。&lt;/p&gt;
+&lt;h2 id="gpt-ada_2"&gt;五、普通用户现在能用 GPT-Ada 吗？&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;截至 2026 年 12 月 22 日，GPT-Ada 仍处于邀请制预览阶段。&lt;/strong&gt; 个人用户订阅 ChatGPT Pro 后也无法直接选择这款模型，普通开发者暂时无法通过公开 API 自助开通。&lt;/p&gt;
+&lt;p&gt;企业和科研机构可以在 &lt;a href="https://openai.com/form/voyager/"&gt;Voyager 官方页面&lt;/a&gt;提交希望共同解决的技术难题。获批后，部分团队可以通过 Codex、OpenAI API 或合作平台使用模型，另一些项目则由 OpenAI 的研究人员代为开展实验。&lt;/p&gt;
+&lt;p&gt;想看看真实的协作过程，可以打开 &lt;a href="https://voyager-javascript.openai.chatgpt.site/"&gt;jillclimb 开发回放&lt;/a&gt;。把工程师的每一条指令和随后发生的代码变化对照起来，就能看到人和 AI 是怎样分工的。&lt;/p&gt;&lt;p&gt;&lt;a href="https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/"&gt;阅读原文&lt;/a&gt;&lt;/p&gt;</description>
+      <category>AI</category>
+      <category>OpenAI</category>
+      <category>GPT-Ada</category>
+    </item>
+    <item>
+      <title>我给 Excalidraw 加上了纸张：用 Baiban 整理讲义、笔记和方案</title>
+      <link>https://nn66kk.github.io/Mon-Blog/D-Orginals/261023204646/</link>
+      <guid isPermaLink="true">https://nn66kk.github.io/Mon-Blog/D-Orginals/261023204646/</guid>
+      <pubDate>Fri, 23 Oct 2026 20:46:35 +0800</pubDate>
+      <description>&lt;p&gt;无限白板适合展开思路，但要把画布上的内容整理成一份可以打印、分享的资料，还需要考虑纸张尺寸、分页和阅读顺序。&lt;/p&gt;
+&lt;p&gt;我基于 Excalidraw 做了一个叫「白板 · Baiban」的项目：保留自由绘图和无限画布，同时加入 A4 / A5 纸张、页面管理、图片适配和多页 PDF 导出。可以先在画布上摆放素材、画图和批注，再把内容整理到一张张纸上，形成讲义、学习笔记或项目方案。&lt;/p&gt;
+&lt;p&gt;本文介绍截至 2026 年 10 月 23 日已经实现的功能，以及这些改动适合解决哪些具体问题。&lt;/p&gt;
+&lt;h2 id="_1"&gt;从自由画布到可以交付的页面&lt;/h2&gt;
+&lt;p&gt;Excalidraw 已经提供了无限画布、手绘风格的图形、文字、图片、箭头、撤销重做，以及可编辑文件保存等能力。Baiban 在这些能力之上扩展，绘图编辑器本身仍来自 Excalidraw。&lt;/p&gt;
+&lt;p&gt;我想补充的是内容整理与输出的环节：画图时可以自由展开，交付时可以按纸张组织。&lt;/p&gt;
+&lt;p&gt;例如，整理一道题时，可以把题目截图、辅助图和推导草稿放在同一片画布里；准备分享时，再把需要呈现的内容排进 A4 页面。纸张之外仍然有空间存放素材，纸张之内则有明确的尺寸和边界。&lt;/p&gt;
+&lt;p&gt;围绕这个过程，我主要做了以下升级。&lt;/p&gt;
+&lt;h2 id="_2"&gt;我做了哪些升级&lt;/h2&gt;
+&lt;h3 id="1"&gt;1. 在无限画布上加入真实尺寸的纸张&lt;/h3&gt;
+&lt;p&gt;现在可以在画布上添加 A4、A5，也可以输入自定义毫米尺寸。纸张支持横向和纵向，同一画布可以混用多种规格：文字说明放在纵向页，比较宽的流程图放在横向页。&lt;/p&gt;
+&lt;p&gt;每张纸还可以设置背景颜色、横线、方格、点阵，以及上、下、左、右四边的安全边距。这些参考线可以帮助对齐文字、图形和图片。&lt;/p&gt;
+&lt;p&gt;这里有两个细节：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;纸张尺寸、画布缩放和导出清晰度分别控制。放大画布方便编辑，不会改变 A4 的实际尺寸。&lt;/li&gt;
+&lt;li&gt;横线、方格、点阵、页边距参考线、框线和纸张名称只在编辑时显示，不会出现在分页导出结果里；纸张背景颜色会保留。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;因此，参考模板更适合辅助排版。如果想打印一张带方格的练习纸，目前还需要把方格作为实际内容绘制进去。&lt;/p&gt;
+&lt;h3 id="2"&gt;2. 让多页内容更容易管理&lt;/h3&gt;
+&lt;p&gt;纸张多了以后，仅靠在画布上拖来拖去，很难快速找到目标页。我增加了纸张面板，可以点击缩略图定位，修改名称和规格，调整页序，也可以复制整页及其中的内容。&lt;/p&gt;
+&lt;p&gt;「整齐排列」会按页序把纸张排成两列，并带动纸内对象一起移动。画布上的位置和输出时的阅读顺序，也可以通过这些操作重新整理。&lt;/p&gt;
+&lt;p&gt;我还优化了连续加页的体验。已有纸张时，点击「＋ 添加纸张」，会沿用&lt;strong&gt;按页序排列的最后一张纸&lt;/strong&gt;的尺寸、方向、背景、参考模板和边距，直接生成一张空白页，并自动命名、定位。&lt;/p&gt;
+&lt;p&gt;如果上一页是横向 A5 方格纸，下一张就继续使用这套设置；需要换规格时，打开「新纸张设置」调整即可。新增空白页与复制整页是两个独立操作，前者不会把上一页的内容一起带过来。&lt;/p&gt;
+&lt;p&gt;新建、设置、排序、复制和排列等操作都接入了撤销与重做，便于在整理过程中反复调整。&lt;/p&gt;
+&lt;h3 id="3"&gt;3. 一键把图片适配到纸张&lt;/h3&gt;
+&lt;p&gt;题目截图、网页截取和示意图的尺寸通常并不统一。粘贴后逐张缩放、对齐，会占用不少排版时间。&lt;/p&gt;
+&lt;p&gt;为此，我增加了「适配纸张」：选中图片后点击按钮，图片会按原始比例缩放到纸张边距内的可用区域，水平居中，并在能完整放入页面的前提下尽量保留原来的纵向位置。过宽或过高的图片都可以完整放入，不会为了铺满页面而拉伸变形。&lt;/p&gt;
+&lt;p&gt;默认会根据图片所属或附近的纸张选择目标，也可以在纸张面板里指定「将选中图片适配到此页」。支持多选图片，以及一步撤销、重做。&lt;/p&gt;
+&lt;p&gt;这个功能负责尺寸与位置调整，多张图片之间的排版仍由使用者决定。锁定、处于组合或存在关联对象的图片会被跳过，避免破坏已经整理好的内容关系。&lt;/p&gt;
+&lt;h3 id="4"&gt;4. 把画布导出成有顺序的多页文件&lt;/h3&gt;
+&lt;p&gt;这是整个改造中最直接影响交付的一部分。现在可以选择全部或部分纸张，临时调整导出顺序，再选择输出格式：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;输出方式&lt;/th&gt;
+&lt;th&gt;适合的用途&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;每页 PNG&lt;/td&gt;
+&lt;td&gt;把某页插入文章、课件或笔记，逐页分享&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;每页独立 PDF&lt;/td&gt;
+&lt;td&gt;分别保存、分发不同主题的页面&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;合并为多页 PDF&lt;/td&gt;
+&lt;td&gt;输出完整讲义、复习资料或方案说明&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;多份独立文件会自动打包为 ZIP，单页直接下载。原有的全画布导出入口也保留了下来。&lt;/p&gt;
+&lt;p&gt;导出支持 150 和 300 DPI。以纵向 A4 为例，300 DPI 的 PNG 为 &lt;strong&gt;2480 × 3508 像素&lt;/strong&gt;；PDF 页面则保持对应的物理尺寸。提高 DPI 会增加导出像素，但无法补回原始截图里已经缺失的细节。&lt;/p&gt;
+&lt;p&gt;批量导出还增加了进度显示和取消操作。任务开始时会固定内容快照，并检查字体和图片资源，避免导出过程中修改画布导致前后页面内容不一致，或在缺图、缺字时悄悄生成文件。&lt;/p&gt;
+&lt;p&gt;目前 PDF 采用栅格图像页面，文字不能直接选中、复制，放大清晰度也受导出分辨率限制。它适合保存页面的视觉排版；需要可选中文字或矢量输出的场景，还需要后续扩展。&lt;/p&gt;
+&lt;h3 id="5"&gt;5. 保留可编辑文件，聚焦个人使用&lt;/h3&gt;
+&lt;p&gt;导出 PDF 之后，后续通常还会修改内容。因此，Baiban 提供了「保存可编辑文件」，将纸张设置、页序、图文和图片资源一起保存为 &lt;code&gt;.excalidraw&lt;/code&gt; 文件，再通过「打开」恢复编辑。&lt;/p&gt;
+&lt;p&gt;当前个人部署版本使用浏览器本地存储，并关闭了协作、AI、云端分享和推广入口，以及统计与 Sentry 错误上报。网站部署在 Cloudflare Pages，打开网址即可使用。&lt;/p&gt;
+&lt;p&gt;需要分清的是：&lt;strong&gt;同一个网址不等于同一份画布。&lt;/strong&gt; 电脑、平板和不同浏览器的存档各自独立，需要通过 &lt;code&gt;.excalidraw&lt;/code&gt; 文件传递可编辑内容。本地自动保存也不能代替备份，重要资料应另存文件。&lt;/p&gt;
+&lt;h2 id="_3"&gt;这些升级适合什么场景&lt;/h2&gt;
+&lt;h3 id="_4"&gt;备课讲义与题目解析&lt;/h3&gt;
+&lt;p&gt;把题目截图放进 A4 页面，适配图片大小，再补充解题步骤、受力示意图、箭头和批注。需要更多篇幅时，直接沿用上一页的规格继续添加，最后合并导出成一份 PDF。&lt;/p&gt;
+&lt;p&gt;这种方式适合图、文字和手写推导混合出现的内容，例如物理题解析、几何作图说明，或需要逐步展示过程的小型讲义。&lt;/p&gt;
+&lt;h3 id="_5"&gt;错题整理与复习笔记&lt;/h3&gt;
+&lt;p&gt;每页放一道题或一个知识主题，在截图旁记录错误原因、关键条件和自己的理解。复习时，可以只选部分页面导出，也可以调整顺序，重新组合一份专题资料。&lt;/p&gt;
+&lt;p&gt;这里的价值在于自由组织图文。题目内容仍需要自己导入和整理，当前版本没有 OCR 或自动解题功能。&lt;/p&gt;
+&lt;h3 id="_6"&gt;项目方案、流程说明与技术沟通&lt;/h3&gt;
+&lt;p&gt;先在画布上展开流程、系统关系或多个方案，再把需要交付的部分整理进纸张：一页概览，一页关键流程，一页补充说明。横向页适合较宽的关系图，纵向页适合分步骤解释。&lt;/p&gt;
+&lt;p&gt;输出的 PDF 可以供他人阅读和讨论，&lt;code&gt;.excalidraw&lt;/code&gt; 文件则用于继续修改。对于需要边画边讲的轻量方案，这样的工作方式比较直接。&lt;/p&gt;
+&lt;h3 id="_7"&gt;个人会议记录与知识整理&lt;/h3&gt;
+&lt;p&gt;记录时先自由摆放关键词、截图和关系线，之后再按主题整理成页面。既可以保留画布上的完整思路，也能从中选出几页形成便于阅读的记录。&lt;/p&gt;
+&lt;p&gt;当前部署面向个人编辑；需要多人同时操作同一块白板时，它还不能承担在线协作工具的角色。&lt;/p&gt;
+&lt;h2 id="_8"&gt;以一份三页讲义为例&lt;/h2&gt;
+&lt;p&gt;可以按下面的流程完成一次从整理到输出的操作：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;打开「纸张」面板，添加一张纵向 A4，设置合适的边距。&lt;/li&gt;
+&lt;li&gt;粘贴题目截图，保持选中，点击「适配纸张」。&lt;/li&gt;
+&lt;li&gt;根据版面需要继续缩放或移动图片，添加文字、图形和解题标注。&lt;/li&gt;
+&lt;li&gt;点击「＋ 添加纸张」，沿用已有规格继续写第二页、第三页。&lt;/li&gt;
+&lt;li&gt;在纸张面板调整名称和页序，必要时使用「整齐排列」。&lt;/li&gt;
+&lt;li&gt;先保存一份 &lt;code&gt;.excalidraw&lt;/code&gt; 可编辑文件，再通过「导出纸张」选择合并 PDF；需要较高输出清晰度时选择 300 DPI。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;这样会得到两份用途明确的文件：一份保留编辑能力，一份用于阅读、分享或打印。打印时仍应检查打印软件的纸张与缩放设置。&lt;/p&gt;
+&lt;h2 id="_9"&gt;实现时，我重点处理了哪些细节&lt;/h2&gt;
+&lt;p&gt;纸张复用了 Excalidraw 原有的 frame，并通过元素元数据保存毫米尺寸、页序、背景和边距等设置。这样可以接入既有的画布对象关系、保存机制和撤销历史，减少独立页面系统与编辑器之间的状态冲突。纸张规格通过设置修改，避免普通拖拽缩放意外改变打印尺寸。&lt;/p&gt;
+&lt;p&gt;图片适配也考虑了裁剪、翻转和旋转后的几何关系；分页导出则单独处理精确像素、物理尺寸、资源检查和批次快照。纸张能否在刷新、复制、撤销、保存再打开之后保持一致，是这些改动的验证重点。&lt;/p&gt;
+&lt;p&gt;除了自动化测试，项目还完成了基于 20 页 A4 合成样例的浏览器测试，样例包含中文、图片和跨界笔迹。2026 年 10 月 15 日，在本机 Chromium 环境中，300 DPI 合并 PDF 的导出耗时约 &lt;strong&gt;9.4 秒&lt;/strong&gt;，文件约 &lt;strong&gt;6.02 MB&lt;/strong&gt;；逐页 PNG 打包约 &lt;strong&gt;1.69 秒&lt;/strong&gt;，并核对了页数和输出尺寸。&lt;/p&gt;
+&lt;p&gt;这组数据只描述该样例在当时设备上的表现。高分辨率导出仍会消耗浏览器内存，同步编码时可能短暂停顿；取消也需要等待当前同步步骤结束。&lt;/p&gt;
+&lt;h2 id="_10"&gt;当前边界与后续方向&lt;/h2&gt;
+&lt;p&gt;Baiban 当前比较适合个人使用，以及以图文混排为主的讲义、笔记和方案。使用时还需要了解几处边界：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;跨页内容遵循 frame 归属规则。&lt;/strong&gt; 属于某张纸的对象不会自动复制到其他页；无归属的跨页对象可以按纸张范围裁剪。暂时没有忽略归属、按空间任意切片的导出模式。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;安全边距是排版参考。&lt;/strong&gt; 设置边距不会自动重新排版所有文字和图形；图片可以通过「适配纸张」单独调整。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;离线使用依赖已加载的资源。&lt;/strong&gt; 首次使用时，字体和部分功能资源需要联网加载，不能假定从未加载过的资源也能离线使用。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;矢量 PDF、更灵活的跨页切片，以及多人纸张排序，都是后续可以继续完善的方向，尚未包含在当前版本中。&lt;/p&gt;
+&lt;p&gt;我希望这个项目能让自由整理与正式输出衔接得更顺手：把想法画出来之后，可以继续在同一个工具里整理页面，留下可编辑源文件，再导出一份别人能直接阅读的资料。&lt;/p&gt;
+&lt;p&gt;可以从一张题目截图、一页笔记或一幅流程图开始体验：&lt;a href="https://baiban-personal-1023.pages.dev/"&gt;打开白板 · Baiban&lt;/a&gt;。&lt;/p&gt;
+&lt;p&gt;感谢 &lt;a href="https://github.com/excalidraw/excalidraw"&gt;Excalidraw&lt;/a&gt; 提供的编辑器基础，让这些围绕纸张和输出的扩展能够建立在已有绘图能力之上。&lt;/p&gt;&lt;p&gt;&lt;a href="https://nn66kk.github.io/Mon-Blog/D-Orginals/261023204646/"&gt;阅读原文&lt;/a&gt;&lt;/p&gt;</description>
+      <category>笔记工具</category>
+      <category>打印</category>
+    </item>
+    <item>
+      <title>一个底层漏洞，为什么会让政府网站暂时“关门”？</title>
+      <link>https://nn66kk.github.io/Mon-Blog/B-Notes/261022120840/</link>
+      <guid isPermaLink="true">https://nn66kk.github.io/Mon-Blog/B-Notes/261022120840/</guid>
+      <pubDate>Thu, 22 Oct 2026 12:08:33 +0800</pubDate>
+      <description>&lt;p&gt;2026 年 10 月，一批网站紧急维护，部分政府机构也暂停了网上服务。引发这场应急行动的，是一组被称为“PHP2Shell”的严重安全漏洞。&lt;/p&gt;
+&lt;p&gt;听到“政府网站关停”，很多人的第一反应可能是：网站已经被黑客攻破了吗？&lt;/p&gt;
+&lt;p&gt;目前能够确认的是，一些机构采取了预防性措施。荷兰国家网络安全中心曾主动关闭自己的官网，芬兰环境研究所也暂停了旗下多个网站，等待修复。&lt;/p&gt;
+&lt;p&gt;这就像发现大楼存在安全隐患后，先暂停对外开放。暂停营业说明需要处理风险，不能仅凭这一点认定资料已经被盗。&lt;/p&gt;
+&lt;p&gt;那么，这次到底出了什么问题？&lt;/p&gt;
+&lt;p&gt;先认识一下 PHP。它是一种广泛用于网站后台的编程语言，而负责运行这些程序的 PHP 引擎，就在服务器上替网站干活。&lt;/p&gt;
+&lt;p&gt;你点击登录、提交表格、查询资料，浏览器都会向服务器发出请求。PHP 网站收到请求后，由 PHP 引擎运行相应程序，处理数据，再把结果返回给你。&lt;/p&gt;
+&lt;p&gt;可以把网站想象成一个办事大厅：页面是窗口，网站程序是办事流程，PHP 引擎则是负责执行流程的工作人员。&lt;/p&gt;
+&lt;p&gt;这次的缺陷，出在这个基础引擎内部。因此，即使某个网站的业务流程设计得很仔细，也可能受到影响。&lt;/p&gt;
+&lt;p&gt;问题与“内存”有关。&lt;/p&gt;
+&lt;p&gt;内存可以理解为工作人员的办公桌。处理一份申请时，需要把表格、临时资料和工作记录放在桌上。申请办完，这些临时空间就会被回收，留给后续工作使用。&lt;/p&gt;
+&lt;p&gt;为了找到资料，程序还会记录它们的位置。这种位置记录叫作“指针”，可以理解为一张便条，上面写着：“这份材料放在第 8 格。”&lt;/p&gt;
+&lt;p&gt;PHP2Shell 涉及两类错误。&lt;/p&gt;
+&lt;p&gt;第一类，是工作做到一半突然中止，收尾时却误以为已经做完。&lt;/p&gt;
+&lt;p&gt;想象工作人员刚在清单上记下“收到一份新材料”，但材料的具体信息还没有填完整，桌面空间就不够用了，工作被迫停止。&lt;/p&gt;
+&lt;p&gt;正常情况下，收尾人员应该知道哪些工作没完成，并安全地处理它们。但有缺陷的程序可能把这些半成品当成完整资料，按照错误的信息去读取或修改内存。&lt;/p&gt;
+&lt;p&gt;这里的“空间不够”，不一定意味着整台服务器的内存都用光了。PHP 可以给每次请求设置使用额度，只要某个请求达到这个额度，就可能触发相应的异常处理。&lt;/p&gt;
+&lt;p&gt;第二类，是资料已经撤走，指向它的旧便条却还留着。&lt;/p&gt;
+&lt;p&gt;第一份申请处理结束，第 8 格已经腾空，后来又放入了其他资料。但工作人员仍保留着“原来的材料在第 8 格”这张便条。&lt;/p&gt;
+&lt;p&gt;下一份申请到来时，程序继续按照旧便条寻找资料，把现在那个位置的内容当成原来的东西使用。这就是所谓的“释放后继续使用”。&lt;/p&gt;
+&lt;p&gt;网站通常会让同一个工作进程连续处理多个请求，因此，上一次请求留下的错误状态，有机会影响下一次请求。&lt;/p&gt;
+&lt;p&gt;读错一份资料，为什么会发展成“控制服务器”？&lt;/p&gt;
+&lt;p&gt;因为内存里不仅存放用户提交的文字，还存放程序自己的管理信息，例如数据的位置、长度、类型，以及执行某些操作时需要使用的信息。&lt;/p&gt;
+&lt;p&gt;普通错误可能只会让程序报错或崩溃。但攻击者会精心安排输入，试图让程序在出错后，把攻击者能够影响的数据当成可信的内部信息。&lt;/p&gt;
+&lt;p&gt;如果程序读错了位置，就可能把不该公开的内存内容返回出去，其中可能包含登录凭据或访问令牌。&lt;/p&gt;
+&lt;p&gt;如果程序的执行流程被改变，就可能开始运行攻击者安排的代码。这就是“远程代码执行”：攻击者人在远处，却能让服务器执行自己的指令。&lt;/p&gt;
+&lt;p&gt;攻击者首先获得的是网站进程所拥有的权限，不一定直接拥有整台服务器的最高权限。不过，网站进程往往能够读取业务文件、连接数据库，已经足以造成严重损失。&lt;/p&gt;
+&lt;p&gt;更令人担心的是，部分攻击不需要登录。&lt;/p&gt;
+&lt;p&gt;很多人认为，网站有密码、有验证码，陌生人就进不来。但服务器必须先接收和解析请求，之后才有机会执行网站自己的登录检查。&lt;/p&gt;
+&lt;p&gt;这次已经确认的某些攻击路径，恰好发生在登录检查之前。好比访客递交材料时，就能触发大厅设备的故障，还没轮到工作人员核验身份证。&lt;/p&gt;
+&lt;p&gt;这也解释了为什么只加强密码，解决不了这次问题。&lt;/p&gt;
+&lt;p&gt;这些漏洞并非在公布当天才突然出现。&lt;/p&gt;
+&lt;p&gt;PHP 基金会的复盘显示，2024 年就已经发现相关问题的苗头。但当时尚未证明明确的远程攻击路径，修复又牵涉兼容性、性能和大量扩展组件，再加上人手与决策机制的问题，修复工作曾反复停滞。&lt;/p&gt;
+&lt;p&gt;到了 2026 年，研究人员找到了实际可行的攻击路径，风险变得更加明确。他们也使用 AI 辅助分析代码、验证假设和调试复杂问题，但研究判断、结果验证和修复仍需要人的参与。&lt;/p&gt;
+&lt;p&gt;随后，各方准备协调发布补丁，希望网站运营者能在漏洞细节公开时尽快更新。然而，漏洞编号提前流传，攻击演示视频也被误发布，打乱了原定节奏。PHP 最终将修复发布提前一天，于 10 月 21 日推出安全更新。&lt;/p&gt;
+&lt;p&gt;这就出现了一个让网站管理者非常紧张的时间窗口：风险已经公开，自己的系统却可能还没完成更新。&lt;/p&gt;
+&lt;p&gt;政府机构和企业此时需要做选择。继续提供服务，就要承担尚未修复的风险；暂时关闭入口，会影响用户使用，却能减少修复期间遭到攻击的机会。&lt;/p&gt;
+&lt;p&gt;因此，一些机构选择先暂停服务，等补丁安装并验证后再恢复。&lt;/p&gt;
+&lt;p&gt;这次事件影响广，主要是因为许多看起来毫无关系的网站，共同依赖 PHP 这套基础软件。底层出了问题，不同机构的网站就可能同时需要应急处理。&lt;/p&gt;
+&lt;p&gt;不过，“可能受影响”与“已经被攻破”仍是两回事。不同版本、配置和部署方式，会影响具体攻击条件，不能把所有 PHP 网站都理解成已经失守。&lt;/p&gt;
+&lt;p&gt;真正的修复，需要更新网站实际使用的 PHP 运行时，并重启相关工作进程，让修复后的代码接管服务。只更新网页、主题或插件，通常不能修好引擎内部的缺陷。防火墙能够阻挡部分攻击，也不能替代补丁。&lt;/p&gt;
+&lt;p&gt;对普通用户来说，看到网站发布紧急维护公告，可以先查看官方说明，了解恢复安排。如果服务方确认发生了数据泄露，再按通知修改密码或处理相关账号。&lt;/p&gt;
+&lt;p&gt;这次事件提醒我们：日常使用的网站背后，往往共享着同一批看不见的基础软件。维护这些基础软件、及时修复其中的缺陷，与页面是否漂亮、功能是否丰富一样，直接关系到网上服务能否安全运行。&lt;/p&gt;&lt;p&gt;&lt;a href="https://nn66kk.github.io/Mon-Blog/B-Notes/261022120840/"&gt;阅读原文&lt;/a&gt;&lt;/p&gt;</description>
+      <category>网站运维</category>
+    </item>
+    <lastBuildDate>Tue, 22 Dec 2026 01:09:17 +0800</lastBuildDate>
+  </channel>
+</rss>

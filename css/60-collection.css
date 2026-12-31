@@ -1,0 +1,40 @@
+.collection-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.55fr) minmax(230px, 1fr);
+  gap: 7%;
+  align-items: start;
+  margin-top: clamp(34px, 3.6vw, 56px);
+}
+.collection-topics { margin-bottom: 32px; }
+.collection-topics > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  padding-top: 12px;
+}
+.collection-topics a {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  color: var(--garden-muted);
+  font: 15px/1.7 var(--garden-sans);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.collection-topics a:hover, .collection-index .collection-card[aria-current] { color: var(--garden-copper); }
+.collection-index .collection-card[aria-current] > span { visibility: hidden; }
+@media (max-width: 63.99em) {
+  .collection-layout { gap: 4%; grid-template-columns: minmax(0, 1fr) 212px; }
+  .collection-index .collection-card { gap: 12px; }
+}
+@media (max-width: 47.99em) {
+  .collection-layout { display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }
+  .collection-rail { display: contents; }
+  .collection-topics { order: -1; margin-bottom: 0; width: 100%; }
+  .collection-topics .garden-section { display: none; }
+  .collection-topics > div { padding: 0; gap: 2px 16px; }
+  .collection-topics a { min-height: 38px; color: var(--garden-copper); font-size: 14px; }
+  .collection-content, .collection-index { width: 100%; }
+  .collection-content .garden-more-link { font-size: 13px; }
+}

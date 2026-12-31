@@ -1,0 +1,1015 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="GPT-Ada 能协调数十个 AI 智能体开发软件，也能帮助物理学家推导和验证新思路。结合 OpenAI 公布的案例和评测，看看哪些工作已经可以交给它，哪些仍需要人来判断。">
+      
+      
+        <meta name="author" content="Mon">
+      
+      
+        <link rel="canonical" href="https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/">
+      
+      
+        <link rel="prev" href="../261022120840/">
+      
+      
+        <link rel="next" href="../AppleScript%20%E8%87%AA%E5%8A%A8%E5%8C%96%E9%99%B7%E9%98%B1%EF%BC%9A%E5%A6%82%E4%BD%95%E8%A7%A3%E5%86%B3%E4%B8%AD%E8%8B%B1%E6%96%87%E8%BE%93%E5%85%A5%E6%B3%95%E5%AF%BC%E8%87%B4%E7%9A%84%E7%AC%A6%E5%8F%B7%E9%94%99%E8%AF%AF_20250907233250/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/mon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.4">
+    
+    
+      
+        <title>从写代码到做研究，GPT-Ada 能做到哪一步？ - Mon's Digital Garden</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+  <link rel="stylesheet" href="../../assets/fonts/noto-sans-sc/display.css">
+  <link rel="stylesheet" href="../../assets/fonts/lxgw-wenkai/display.css">
+
+    
+      <link rel="stylesheet" href="../../css/00-tokens.css?v=0285917009d9">
+    
+      <link rel="stylesheet" href="../../css/10-shell.css?v=754e9bb7618d">
+    
+      <link rel="stylesheet" href="../../css/20-components.css?v=6142e17d8bab">
+    
+      <link rel="stylesheet" href="../../assets/diagrams/mermaid.css?v=6eb9ee8582fd">
+    
+      <link rel="stylesheet" href="../../css/30-article.css?v=be28ec4bf74f">
+    
+      <link rel="stylesheet" href="../../css/40-home.css?v=76454940623c">
+    
+      <link rel="stylesheet" href="../../css/50-archive.css?v=108b2277c02a">
+    
+      <link rel="stylesheet" href="../../css/60-collection.css?v=2f9928d0ce15">
+    
+      <link rel="stylesheet" href="../../css/70-discovery.css?v=cc2ca5a5dc30">
+    
+      <link rel="stylesheet" href="../../css/80-garden.css?v=71a62ce9db99">
+    
+      <link rel="stylesheet" href="../../css/90-reading.css?v=396ee02f4748">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="alternate" type="application/rss+xml" title="Mon&#39;s Digital Garden · RSS" href="../../feed.xml">
+  
+  
+
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Mon&#39;s Digital Garden">
+  <meta property="og:title" content="从写代码到做研究，GPT-Ada 能做到哪一步？ · Mon&#39;s Digital Garden">
+  <meta property="og:description" content="GPT-Ada 能协调数十个 AI 智能体开发软件，也能帮助物理学家推导和验证新思路。结合 OpenAI 公布的案例和评测，看看哪些工作已经可以交给它，哪些仍需要人来判断。">
+  <meta property="og:url" content="https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/">
+  <meta property="og:image" content="https://nn66kk.github.io/Mon-Blog/assets/images/og-garden.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mon 的数字花园 · 读书与行路">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="从写代码到做研究，GPT-Ada 能做到哪一步？ · Mon&#39;s Digital Garden">
+  <meta name="twitter:description" content="GPT-Ada 能协调数十个 AI 智能体开发软件，也能帮助物理学家推导和验证新思路。结合 OpenAI 公布的案例和评测，看看哪些工作已经可以交给它，哪些仍需要人来判断。">
+  <meta name="twitter:image" content="https://nn66kk.github.io/Mon-Blog/assets/images/og-garden.png">
+
+  
+    <meta property="article:published_time" content="2026-12-22T00:20:35+08:00">
+    <meta property="article:modified_time" content="2026-12-22T01:09:17.318000+08:00">
+    <meta property="article:section" content="格物札记">
+    <meta property="article:tag" content="AI"><meta property="article:tag" content="OpenAI"><meta property="article:tag" content="GPT-Ada">
+    
+    
+    
+    
+    
+    
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "articleSection": "\u683c\u7269\u672d\u8bb0", "author": {"@type": "Person", "name": "Mon"}, "dateModified": "2026-12-22T01:09:17.318000+08:00", "datePublished": "2026-12-22T00:20:35+08:00", "description": "GPT-Ada \u80fd\u534f\u8c03\u6570\u5341\u4e2a AI \u667a\u80fd\u4f53\u5f00\u53d1\u8f6f\u4ef6\uff0c\u4e5f\u80fd\u5e2e\u52a9\u7269\u7406\u5b66\u5bb6\u63a8\u5bfc\u548c\u9a8c\u8bc1\u65b0\u601d\u8def\u3002\u7ed3\u5408 OpenAI \u516c\u5e03\u7684\u6848\u4f8b\u548c\u8bc4\u6d4b\uff0c\u770b\u770b\u54ea\u4e9b\u5de5\u4f5c\u5df2\u7ecf\u53ef\u4ee5\u4ea4\u7ed9\u5b83\uff0c\u54ea\u4e9b\u4ecd\u9700\u8981\u4eba\u6765\u5224\u65ad\u3002", "headline": "\u4ece\u5199\u4ee3\u7801\u5230\u505a\u7814\u7a76\uff0cGPT-Ada \u80fd\u505a\u5230\u54ea\u4e00\u6b65\uff1f", "inLanguage": "zh-CN", "keywords": "AI, OpenAI, GPT-Ada", "mainEntityOfPage": "https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/", "publisher": {"@type": "Person", "name": "Mon"}, "url": "https://nn66kk.github.io/Mon-Blog/B-Notes/261222002053/"}</script>
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#gpt-ada" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+
+<header class="md-header site-header" data-md-component="header">
+  <nav class="md-header__inner md-grid site-header__inner" aria-label="站点导航">
+    <button
+      type="button"
+      class="md-header__button md-icon site-header__menu"
+      aria-label="打开站点导航"
+      aria-controls="site-mobile-nav"
+      aria-expanded="false"
+      data-site-menu-button
+    >
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.75 5.25a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5zm0 6a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5zm0 6a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5z"/></svg>
+    </button>
+
+    <a href="../.." class="site-brand" aria-label="Mon's Digital Garden 首页" data-md-component="logo">
+      <svg class="site-brand__mark" viewBox="0 0 48 40" fill="none" aria-hidden="true">
+        <path d="M2 33Q9 26 18 6Q21 11 26 21L32 12 45 33 29 25 24 33 17 19 11 30ZM17 19L7 33M29 25 32 20 40 31" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <circle cx="35" cy="6" r="4.2" fill="var(--garden-copper)"/>
+      </svg>
+      <strong>Mon 的数字花园</strong>
+    </a>
+
+    <div class="site-header__nav" aria-label="主要导航">
+      <a data-site-nav="home" href="../..">首页</a>
+      <a data-site-nav="articles" href="../../archive/" class="is-active" aria-current="page">文章</a>
+      <a data-site-nav="topics" href="../../topics/">主题与系列</a>
+      <a data-site-nav="projects" href="../../projects/">作品</a>
+      <a data-site-nav="about" href="../../about/">关于我</a>
+    </div>
+
+    <div class="site-header__actions">
+      
+        
+        
+          <button
+            type="button"
+            class="md-header__button md-icon site-header__search-trigger"
+            aria-label="打开搜索"
+            aria-keyshortcuts="Control+k Meta+k"
+            title="搜索（⌘K / Ctrl+K）"
+            aria-controls="__search"
+            aria-expanded="false"
+            data-site-search-button
+          >
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+          </button>
+          <div id="site-search" class="md-search garden-search" data-md-component="search" data-search-state="idle" data-search-metadata-url="../../assets/search-posts.json" data-search-base-url="../.." data-search-no-results="没有找到符合条件的结果" role="dialog" aria-modal="true" aria-labelledby="site-search-title">
+  <label class="md-search__overlay" for="__search" aria-hidden="true"></label>
+  <div class="md-search__inner" role="search">
+    <header class="garden-search__heading">
+      <div>
+        <h2 id="site-search-title">搜索文章</h2>
+        <div class="garden-search-scope" role="group" aria-label="搜索范围">
+          <button type="button" data-search-scope="all" aria-pressed="true">全文搜索</button>
+          <button type="button" data-search-scope="titles" aria-pressed="false">标题与主题</button>
+        </div>
+      </div>
+      <button class="garden-search__close" type="button" aria-label="关闭搜索" data-site-search-close>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </header>
+
+    <form class="md-search__form" name="search">
+      <span class="garden-search__magnify md-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg></span>
+      <input type="text" class="md-search__input" name="query" aria-label="搜索文章" placeholder="输入关键词，如 Obsidian、徒步…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <nav class="md-search__options" aria-label="搜索操作">
+        <button type="reset" class="md-search__icon md-icon" title="清空关键词" aria-label="清空关键词">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8m0-18C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2m2.59 6L12 10.59 9.41 8 8 9.41 10.59 12 8 14.59 9.41 16 12 13.41 14.59 16 16 14.59 13.41 12 16 9.41z"/></svg>
+        </button>
+      </nav>
+    </form>
+
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="garden-search__idle" data-search-idle>
+          <section class="garden-search__topics" aria-labelledby="search-topics-title">
+            <h3 id="search-topics-title">从这些关键词开始</h3>
+            <div>
+              
+                <button type="button" data-search-term="Obsidian">Obsidian <span aria-hidden="true">↗</span></button>
+              
+                <button type="button" data-search-term="AI">AI <span aria-hidden="true">↗</span></button>
+              
+                <button type="button" data-search-term="徒步">徒步 <span aria-hidden="true">↗</span></button>
+              
+                <button type="button" data-search-term="心理学">心理学 <span aria-hidden="true">↗</span></button>
+              
+            </div>
+          </section>
+          
+          
+            <section class="garden-search__recent" aria-labelledby="search-recent-title">
+              <header><h3 id="search-recent-title">最近写下</h3><a href="../../archive/">全部文章 <span aria-hidden="true">→</span></a></header>
+              
+                <a class="garden-search__recent-link" href="./">
+                  <span><small>格物札记<span aria-hidden="true"> · </span>2026-12-22</small><strong>从写代码到做研究，GPT-Ada 能做到哪一步？</strong></span>
+                  <span class="garden-search__arrow" aria-hidden="true">→</span>
+                </a>
+              
+                <a class="garden-search__recent-link" href="../../D-Orginals/261023204646/">
+                  <span><small>原创手记<span aria-hidden="true"> · </span>2026-10-23</small><strong>我给 Excalidraw 加上了纸张：用 Baiban 整理讲义、笔记和方案</strong></span>
+                  <span class="garden-search__arrow" aria-hidden="true">→</span>
+                </a>
+              
+                <a class="garden-search__recent-link" href="../261022120840/">
+                  <span><small>格物札记<span aria-hidden="true"> · </span>2026-10-22</small><strong>一个底层漏洞，为什么会让政府网站暂时“关门”？</strong></span>
+                  <span class="garden-search__arrow" aria-hidden="true">→</span>
+                </a>
+              
+            </section>
+          
+        </div>
+
+        <div data-title-results hidden>
+          <div class="garden-title-count" role="status" aria-live="polite"></div>
+          <div class="garden-title-list"></div>
+        </div>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta" role="status" aria-live="polite" aria-atomic="true">正在初始化搜索引擎</div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+        <div class="garden-search__empty" data-search-empty hidden>
+          <p>换个短一点的词，或试试相关的表达。</p>
+          <a href="../../archive/">去全部文章里逛逛 <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </div>
+    <footer class="garden-search__footer">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> 选择 <kbd>Enter</kbd> 打开</span>
+      <span><kbd>Esc</kbd> 关闭</span>
+    </footer>
+  </div>
+</div>
+        
+      
+
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="切换到「金月夜山」"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到「金月夜山」" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14.768 3.96zl-.002-.005a9 9 0 0 0-.218-.779c-.13-.394.21-.8.602-.67q.435.144.855.328l.01.005A10.002 10.002 0 0 1 12 22a10 10 0 0 1-9.162-5.985l-.004-.01a10 10 0 0 1-.329-.855c-.13-.392.277-.732.67-.602q.386.126.78.218l.004.002A9 9 0 0 0 14.999 6a9 9 0 0 0-.231-2.04M16.5 6c0 5.799-4.701 10.5-10.5 10.5q-.64 0-1.26-.075A8.5 8.5 0 1 0 16.425 4.74q.075.62.075 1.259Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="切换到「山行留白」"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到「山行留白」" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14m0-1.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 1 0 0 11m-5.657.157a.75.75 0 0 1 0 1.06l-1.768 1.768a.749.749 0 0 1-1.275-.326.75.75 0 0 1 .215-.734l1.767-1.768a.75.75 0 0 1 1.061 0M3.515 3.515a.75.75 0 0 1 1.06 0l1.768 1.768a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L3.515 4.575a.75.75 0 0 1 0-1.06M12 0a.75.75 0 0 1 .75.75v2.5a.75.75 0 0 1-1.5 0V.75A.75.75 0 0 1 12 0M4 12a.75.75 0 0 1-.75.75H.75a.75.75 0 0 1 0-1.5h2.5A.75.75 0 0 1 4 12m8 8a.75.75 0 0 1 .75.75v2.5a.75.75 0 0 1-1.5 0v-2.5A.75.75 0 0 1 12 20m12-8a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h2.5A.75.75 0 0 1 24 12m-6.343 5.657a.75.75 0 0 1 1.06 0l1.768 1.768a.75.75 0 0 1-.018 1.042.75.75 0 0 1-1.042.018l-1.768-1.767a.75.75 0 0 1 0-1.061m2.828-14.142a.75.75 0 0 1 0 1.06l-1.768 1.768a.75.75 0 0 1-1.042-.018.75.75 0 0 1-.018-1.042l1.767-1.768a.75.75 0 0 1 1.061 0"/></svg>
+      </label>
+    
+  
+</form>
+      
+      
+        <a class="md-header__button md-icon site-header__rss" href="../../feed.xml" aria-label="RSS 订阅" title="RSS 订阅">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.5 3.25a.75.75 0 0 1 .75-.75C14.053 2.5 22 10.447 22 20.25a.75.75 0 0 1-1.5 0C20.5 11.275 13.225 4 4.25 4a.75.75 0 0 1-.75-.75m.75 6.25C10.187 9.5 15 14.313 15 20.25a.75.75 0 0 1-1.5 0A9.25 9.25 0 0 0 4.25 11a.75.75 0 0 1 0-1.5M3.5 19a2 2 0 1 1 3.999-.001A2 2 0 0 1 3.5 19"/></svg>
+        </a>
+      
+    </div>
+  </nav>
+
+  <div class="site-mobile-nav" id="site-mobile-nav" data-site-menu-panel aria-hidden="true" inert>
+    <div class="site-mobile-nav__backdrop" data-site-menu-close></div>
+    <section class="site-mobile-nav__sheet" role="dialog" aria-modal="true" aria-labelledby="site-mobile-nav-title">
+      <header>
+        <div>
+          <h2 id="site-mobile-nav-title">Mon 的数字花园</h2>
+        </div>
+        <button type="button" aria-label="关闭站点导航" data-site-menu-close>×</button>
+      </header>
+      <nav aria-label="移动端导航">
+        <a data-site-nav="home" href="../.."><span>01</span><strong>首页</strong><small>回到花园入口</small></a>
+        <a data-site-nav="archive" href="../../archive/" aria-current="page"><span>02</span><strong>全部文章</strong><small>252 篇记录</small></a>
+        <a data-site-nav="topics" href="../../topics/"><span>03</span><strong>主题与系列</strong><small>沿着兴趣阅读</small></a>
+        
+          <a data-site-nav-collection="D" href="../../D-Orginals/000000原创文章目录/">
+            <span>思</span><strong>原创手记</strong><small>77 篇</small>
+          </a>
+        
+          <a data-site-nav-collection="B" href="../000000学习笔记目录/">
+            <span>技</span><strong>格物札记</strong><small>141 篇</small>
+          </a>
+        
+          <a data-site-nav-collection="A" href="../../A-Life/000000生活专栏目录/">
+            <span>行</span><strong>行旅札记</strong><small>18 篇</small>
+          </a>
+        
+          <a data-site-nav-collection="C" href="../../C-Highlights/000000优质内容目录/">
+            <span>拾</span><strong>人间拾遗</strong><small>16 篇</small>
+          </a>
+        
+        <a data-site-nav="projects" href="../../projects/"><span>作</span><strong>我的作品</strong><small>日常使用的工具</small></a>
+        <a data-site-nav="about" href="../../about/"><span>我</span><strong>关于我</strong><small>认识花园的主人</small></a>
+        <a href="../../feed.xml"><span>订</span><strong>RSS 订阅</strong><small>在阅读器中接收新文章</small></a>
+      </nav>
+      <footer><a href="https://github.com/NN66kk/Mon-Blog" target="_blank" rel="noopener noreferrer">在 GitHub 查看花园 <span aria-hidden="true">↗</span><span class="sr-only">（新窗口）</span></a></footer>
+    </section>
+  </div>
+
+  
+    <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+          
+  <div
+    class="md-content md-content--article"
+    data-md-component="content"
+    data-page-type="article"
+    data-page-collection="B"
+  >
+    
+      
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="导航栏" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  <span class="md-ellipsis">
+    首页
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../000000%E5%AD%A6%E4%B9%A0%E7%AC%94%E8%AE%B0%E7%9B%AE%E5%BD%95/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    B Notes
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+    
+    <article class="md-content__inner md-typeset md-content__inner--article">
+      
+  
+
+  
+  
+  
+
+  
+  
+  
+  
+    
+  
+  
+  
+  
+  
+
+  <div class="post-page" data-page-layout="article" data-reading-article>
+  <div class="reading-progress" data-reading-progress aria-hidden="true"></div>
+
+  <header class="post-header" id="article-top">
+    <div class="post-header-topline">
+      <nav aria-label="文章所属栏目">
+        <a href="../../archive/">文章库</a>
+        
+          <span aria-hidden="true">/</span>
+          <a href="../000000学习笔记目录/">格物札记</a>
+        
+      </nav>
+      <button
+        type="button"
+        class="post-share-button"
+        aria-label="复制本文链接"
+        data-share-link-button
+        data-share-link-default-text="复制链接"
+        data-share-link-copying-text="复制中…"
+        data-share-link-success-text="已复制"
+        data-share-link-error-text="复制失败"
+        aria-live="polite"
+      ><span data-share-link-label>复制链接</span></button>
+      <button class="reader-open" data-reader-open type="button" aria-haspopup="dialog" aria-controls="reader-options" hidden><span aria-hidden="true">Aa</span> 阅读设置</button>
+    </div>
+
+    <div class="post-frontispiece">
+      <div>
+        
+        <h1 class="post-header-title" id="gpt-ada" tabindex="-1">从写代码到做研究，GPT-Ada 能做到哪一步？</h1>
+        <div class="post-header-meta">
+          <span class="post-header-attribution">Mon</span>
+          
+            <time datetime="2026-12-22T00:20:35+08:00">2026.12.22</time>
+          
+          <span class="post-reading-stats" data-reading-stats>
+            <span data-reading-count></span>
+            <span aria-hidden="true">·</span>
+            <span data-reading-minutes></span>
+          </span>
+          
+            <div class="post-header-tags" aria-label="文章标签">
+              <a href="../../topics/#topic-32e83e92d45d71f6"># AI</a><a href="../../topics/#topic-7d3194f79e645c42"># OpenAI</a><a href="../../topics/#topic-da54f862ffc49123"># GPT-Ada</a>
+            </div>
+          
+          
+        </div>
+      </div>
+      
+        <span class="post-seal" aria-hidden="true">技</span>
+      
+    </div>
+  </header>
+
+  <div class="post-layout">
+    <div class="post-column">
+      <div class="reader-resume" data-resume-prompt hidden>
+  <button type="button" data-resume>继续上次阅读</button>
+  <button type="button" data-start-over>从头读</button>
+</div>
+<button type="button" class="reader-leave" data-leave-focus hidden>退出专注</button>
+<dialog id="reader-options" aria-labelledby="reader-heading">
+  <form method="dialog">
+    <header><h2 id="reader-heading">阅读设置</h2><button value="close" autofocus aria-label="关闭阅读设置">关闭</button></header>
+    
+    <fieldset data-option="font"><legend>正文字体</legend>
+      <button type="button" data-value="wenkai" aria-pressed="false">文楷</button><button type="button" data-value="song" aria-pressed="false">宋体</button><button type="button" data-value="sans" aria-pressed="false">系统黑体</button>
+    </fieldset>
+    
+    <fieldset data-option="size"><legend>字号</legend>
+      <button type="button" data-value="small" aria-pressed="false">小</button><button type="button" data-value="normal" aria-pressed="false">标准</button><button type="button" data-value="large" aria-pressed="false">大</button>
+    </fieldset>
+    
+    <fieldset data-option="spacing"><legend>行间距</legend>
+      <button type="button" data-value="tight" aria-pressed="false">紧凑</button><button type="button" data-value="normal" aria-pressed="false">标准</button><button type="button" data-value="loose" aria-pressed="false">宽松</button>
+    </fieldset>
+    
+    <fieldset data-option="width"><legend>正文宽度</legend>
+      <button type="button" data-value="narrow" aria-pressed="false">窄</button><button type="button" data-value="normal" aria-pressed="false">标准</button><button type="button" data-value="wide" aria-pressed="false">宽</button>
+    </fieldset>
+    
+    <div class="reader-actions">
+      <label><input type="checkbox" data-memory> 记住本机阅读位置</label>
+      <button type="button" data-clear-history>清空记录</button>
+    </div>
+    <p class="reader-hint" role="status" data-reader-status>最近 12 篇仅保存在此浏览器。</p>
+    <footer><button type="button" data-reader-reset>恢复默认排版</button><button value="focus" class="reader-focus">专注阅读</button></footer>
+  </form>
+</dialog>
+
+      
+
+      
+      <div class="post-body" data-post-body>
+        <p><strong>GPT-Ada 是 OpenAI 于 2026 年 12 月 21 日公布的一款推理模型，主要用于软件开发、工程设计和科学研究。</strong> 给它一个明确的目标，它可以提出几种方案，借助工具逐一试验，再根据结果决定下一步怎么做。</p>
+<p>OpenAI 用一架钢琴演示了这个过程。</p>
+<p>在实验中，GPT-Ada 控制一台机器人弹奏柴可夫斯基的《糖梅仙子之舞》。其中一段旋律有 59 个音，机器人起初漏弹了 12 个。研究人员给出反馈后，GPT-Ada 先在模拟环境中尝试不同的指法，再让机器人在真实的钢琴上试弹。不到 20 分钟，这段旋律里的 59 个音就全都弹对了。</p>
+<p>弹琴时，对照乐谱就能知道漏了哪个音。但开发软件、设计芯片，甚至研究一个尚无定论的物理问题，往往有好几条路可走。GPT-Ada 能自己做哪些决定，又需要人在哪些环节把关？</p>
+<h2 id="gpt-adavoyager-codex">一、GPT-Ada、Voyager 和 Codex 有什么关系？<a class="headerlink" href="#gpt-adavoyager-codex" title="Permanent link">&para;</a></h2>
+<p>假设一家企业想让 GPT-Ada 帮忙开发软件，它可以申请加入 <a href="https://openai.com/index/voyager/">Voyager 计划</a>。获得相应权限后，工程师就可以在 Codex 中使用 GPT-Ada。</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>具体作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPT-Ada</strong></td>
+<td><strong>模型</strong>，负责分析问题、提出方案和编写代码</td>
+</tr>
+<tr>
+<td><strong>Voyager</strong></td>
+<td><strong>合作计划</strong>，面向企业和科研机构，首个开放的模型是 GPT-Ada</td>
+</tr>
+<tr>
+<td><strong>Codex</strong></td>
+<td><strong>编程工具</strong>，为模型提供读写代码、运行程序和检查结果的环境</td>
+</tr>
+</tbody>
+</table>
+<p>在 Codex 中，GPT-Ada 可以把一个大项目拆成多项小任务，交给多个 AI 智能体同时处理。每个智能体都像一名能独立干活的助手，有的负责写代码，有的负责测试，还有的专门排查错误。</p>
+<h2 id="gpt-ada_1">二、GPT-Ada 能完成哪些工程任务？<a class="headerlink" href="#gpt-ada_1" title="Permanent link">&para;</a></h2>
+<h3 id="1-javascript">1. 用两天时间开发一个 JavaScript 引擎<a class="headerlink" href="#1-javascript" title="Permanent link">&para;</a></h3>
+<p>玩游戏可以随时存档，运行中的程序能不能也这样做？</p>
+<p>这是 OpenAI 一名工程师遇到的实际问题。有些程序调用外部工具后，要等一段时间才能拿到结果。如果服务器恰好在这时停机维护，工程师希望能先把程序的运行状态保存下来。等服务器重启，程序就能从中断处接着运行。</p>
+<p>为了实现这个目标，工程师决定开发一个新的 JavaScript 引擎，也就是负责执行 JavaScript 代码的软件。他确定了基本架构和验收标准，要求用安全的 Rust 代码实现全部功能，且不依赖第三方软件库。</p>
+<p>在 GPT-Ada 的协调下，约 70 个智能体同时开工，两天就写出了这款引擎的第一个可运行版本。它叫 <a href="https://github.com/openai/jillclimb">jillclimb</a>，源代码已经公开。</p>
+<p>工程师一共选了近 10 万项测试来检查引擎能否正确执行代码。根据 OpenAI 公布的<a href="https://voyager-javascript.openai.chatgpt.site/">开发记录</a>，测试通过率的变化大致如下。</p>
+<table>
+<thead>
+<tr>
+<th>开发用时</th>
+<th style="text-align: right;">测试通过率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 小时</td>
+<td style="text-align: right;">59%</td>
+</tr>
+<tr>
+<td>9.5 小时</td>
+<td style="text-align: right;">97%</td>
+</tr>
+<tr>
+<td>45.5 小时</td>
+<td style="text-align: right;">98%</td>
+</tr>
+</tbody>
+</table>
+<p>从 59% 提高到 97%，只用了 6 个半小时。再往上提高约 1 个百分点，却花了 36 个小时。<strong>这个项目最费时间的部分，恰恰出现在绝大多数测试都已通过之后。</strong></p>
+<p>还有两个细节容易被忽略。项目虽然只用了两天，但所有智能体的工作时间加在一起超过了 3,000 小时。官方图表中最终的 100% 通过率，也包含了其他模型的后续贡献。目前，开源仓库仍将这款引擎列为实验项目。</p>
+<h3 id="2">2. 在面积有限的芯片上，让处理器跑得更快<a class="headerlink" href="#2" title="Permanent link">&para;</a></h3>
+<p>给处理器增加电路，可以让它同时完成更多工作，代价是占用更多芯片面积。如果面积不能再增加，还有办法提高性能吗？</p>
+<p>OpenAI 要求 GPT-Ada 在限定面积内设计一个 64 位 RISC-V 处理器核心。新设计既要正确执行规定的指令，又要比已有的参考设计更快。至于内部电路如何安排，由 GPT-Ada 自己决定。</p>
+<p>在最高推理强度下，GPT-Ada 提交的设计中有 90% 满足了全部要求。</p>
+<p>这些设计比原来快多少？研究人员以每秒能执行的指令数为标准，比较了 GPT-Ada 和 GPT-6.3 Astra 各自通过测试的方案。结果显示，GPT-Ada 设计的处理器平均每秒能执行的指令数是参考核心的 <strong>5 倍</strong>，GPT-6.3 Astra 的对应成绩是 <strong>2.1 倍</strong>。</p>
+<p>这两个数字都来自计算机仿真和设计工具的估算。芯片制造出来以后究竟能跑多快，还得在实物上测试。</p>
+<h3 id="3-gpu">3. 不换硬件，让同一批 GPU 完成更多计算<a class="headerlink" href="#3-gpu" title="Permanent link">&para;</a></h3>
+<p>即使硬件已经确定，软件怎么写也会影响运行效率。比如，两项计算如果互不依赖，就有可能同时进行，从而减少等待时间。</p>
+<p>OpenAI 用 GPT-Ada 优化了 Codex 背后的计算程序。据<a href="https://openai.com/index/voyager/">官方公布的结果</a>，在响应延迟相近的情况下，GPT-6.3 Astra 的吞吐量提高了 <strong>30% 以上</strong>。</p>
+<p>吞吐量衡量的是系统在一段时间内能完成多少工作。这就像一家餐厅调整了后厨分工，每小时能做的饭从 100 份增加到 130 多份，但每位顾客等餐的时间可能和以前差不多。</p>
+<h3 id="4">4. 让游戏里的木鸭碎得更自然<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
+<p>在游戏<a href="https://openai.com/index/next-generation-game-development/">《Bite Size Town》</a>里，玩家可以把眼前的物品一口口咬碎。随着玩家操控的角色越长越大，同一只木鸭起初可能只被咬掉一小块，后来却能被一口咬断。</p>
+<p>要让这一幕看起来真实，开发者还得处理一个容易忽略的细节。<strong>如果把碎块拼回去，接缝两边的木纹应该能对上。</strong></p>
+<p>GPT-Ada 为木鸭制作了 16 个大块和 37 个小碎片，逐一调整表面的木纹，让纹路能从一块自然延伸到另一块。它还把小碎片分组，交给虚幻引擎的物理系统模拟木鸭在不同受力情况下的破裂过程。</p>
+<h2 id="_1">三、遇到没有标准答案的科学问题，它能帮上什么忙？<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>OpenAI 同期公布了 GPT-Ada 参与的<a href="https://openai.com/index/gpt-ada-physics/">两项理论物理研究</a>。其中一篇论文专门用了一节，记录研究人员如何发现 AI 推导中的疑点，又如何与它一起补全论证。</p>
+<h3 id="_2">宇宙学研究中的稳定性问题<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
+<p>物理学家尝试用 M 理论描述宇宙的加速膨胀。按照这一理论，除了我们熟悉的三个空间维度，还可能存在一些卷曲得极小的额外维度。</p>
+<p>要让这个模型保持稳定，物理学家得回答一个关键问题。假如某个额外维度被稍稍拉大，它会恢复原状，还是会继续扩大？</p>
+<p>根据<a href="https://arxiv.org/pdf/2612.30255">论文第 1.2 节</a>的记录，研究过程大致分为三步。</p>
+<ol>
+<li><strong>AI 提出思路。</strong> GPT-Ada 把几项已有研究中的方法结合起来，提出了一种新的理论模型，并给出了初步的稳定性论证。</li>
+<li><strong>研究人员找出疑点。</strong> 初步推导假定，某些因素对稳定性的影响很小。研究人员追问，这些影响最大能有多大？把它们都考虑进去，结论还成立吗？</li>
+<li><strong>双方进一步验证。</strong> 研究人员提出新的计算方法，AI 据此简化模型、继续推导。团队又用手工估算和数值计算交叉核对了结果。</li>
+</ol>
+<p>这项工作给出了一个在特定假设下能够维持稳定的理论模型。至于它能否解释我们所处的宇宙为什么加速膨胀，仍有待研究。</p>
+<h3 id="_3">粒子物理模拟中的额外粒子<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p>为了在计算机上模拟粒子的运动，物理学家常把连续的空间划分成网格。这样做方便了计算，却可能在模型里引入一些多余的“镜像粒子”，干扰模拟结果。</p>
+<p>在这篇<a href="https://cdn.openai.com/pdf/e30847dd-30ae-4b10-94c2-d0797c97be47/hamiltonian-formulation-of-chiral-lattice-gauge-theories.pdf">粒子物理论文</a>中，GPT-Ada 参与了一项关键证明。研究表明，只要满足特定条件，就能避免这些镜像粒子干扰低能量范围内的计算。</p>
+<p>两篇论文目前都以预印本形式公开，结论仍有待同行检验。<strong>AI 可以提出新思路，参与推导和计算。研究人员则要判断假设是否合理、证据是否充分，以及结论究竟适用于哪些情况。</strong></p>
+<h2 id="gpt-ada-gpt-63-astra">四、GPT-Ada 比 GPT-6.3 Astra 强多少？<a class="headerlink" href="#gpt-ada-gpt-63-astra" title="Permanent link">&para;</a></h2>
+<p>从 OpenAI 公布的评测看，<strong>GPT-Ada 在优化底层计算程序和排查科研实验故障方面得分更高，两款模型在机器学习竞赛中的表现则很接近。</strong></p>
+<table>
+<thead>
+<tr>
+<th>评测项目</th>
+<th style="text-align: right;">GPT-6.3 Astra</th>
+<th style="text-align: right;">GPT-Ada</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>排查科研实验故障（平均得分率）</td>
+<td style="text-align: right;">82.58%</td>
+<td style="text-align: right;">85.90%</td>
+</tr>
+<tr>
+<td>优化底层计算程序（平均得分率）</td>
+<td style="text-align: right;">90.04%</td>
+<td style="text-align: right;">95.19%</td>
+</tr>
+<tr>
+<td>机器学习竞赛（平均百分位）</td>
+<td style="text-align: right;">97.54</td>
+<td style="text-align: right;">97.33</td>
+</tr>
+</tbody>
+</table>
+<p>数据来自 <a href="https://deploymentsafety.openai.com/gpt-ada">GPT-Ada 官方评测报告</a>的表 5，取各模型在不同推理设置下的最佳成绩。前两项允许部分得分，最后一项衡量相对排名。换成更直观的说法，在 72 项机器学习竞赛中，两款模型的解题方案平均都超过了约 97% 的参照方案。</p>
+<p>不过，单项评测得分再高，也难以反映整个项目的难度。研究人员发现，两项开发任务分开布置时，GPT-Ada 都能完成。把它们合在一起，要求 GPT-Ada 先完成第一项再接着做第二项，最终结果却没能达到要求。</p>
+<p>因此，面对一环扣一环的复杂任务，仍有必要在关键步骤检查结果。比如让 AI 重写程序、提高运行速度，就要先拿同一批数据分别跑一遍新旧版本，看看计算结果是否一致。</p>
+<h2 id="gpt-ada_2">五、普通用户现在能用 GPT-Ada 吗？<a class="headerlink" href="#gpt-ada_2" title="Permanent link">&para;</a></h2>
+<p><strong>截至 2026 年 12 月 22 日，GPT-Ada 仍处于邀请制预览阶段。</strong> 个人用户订阅 ChatGPT Pro 后也无法直接选择这款模型，普通开发者暂时无法通过公开 API 自助开通。</p>
+<p>企业和科研机构可以在 <a href="https://openai.com/form/voyager/">Voyager 官方页面</a>提交希望共同解决的技术难题。获批后，部分团队可以通过 Codex、OpenAI API 或合作平台使用模型，另一些项目则由 OpenAI 的研究人员代为开展实验。</p>
+<p>想看看真实的协作过程，可以打开 <a href="https://voyager-javascript.openai.chatgpt.site/">jillclimb 开发回放</a>。把工程师的每一条指令和随后发生的代码变化对照起来，就能看到人和 AI 是怎样分工的。</p>
+<!-- publisher-release:257eca9f-f52d-4120-a17f-a8e38cee2894 -->
+      </div>
+
+      
+
+      
+
+      
+
+      
+
+      
+        <aside class="post-related" aria-labelledby="post-related-title">
+          <header><h2 id="post-related-title">同主题文章</h2></header>
+          <div>
+            
+              <a href="../260408092240/">
+                <small>AI</small>
+                <strong>把 AI 这些名词一次讲明白</strong>
+                <p>系统梳理了 Skill、Harness Engineering、RAG 等 AI 核心概念，解释其定义、作用、区别与工程关系，帮助建立完整技术认知框架。</p>
+                <span aria-hidden="true">→</span>
+              </a>
+            
+              <a href="../260311211821/">
+                <small>AI</small>
+                <strong>为什么 Claude Code 放弃 RAG，转向 Agentic Search</strong>
+                <p>在代码理解场景中，传统 RAG 往往因为检索噪声与上下文污染导致回答不稳定。本文结合 Claude Code 的实践经验，分析 Agentic Search 的工作机制及其优势。</p>
+                <span aria-hidden="true">→</span>
+              </a>
+            
+              <a href="../RAG_%E4%B8%8E_n8n_%E7%9A%84%E5%85%B3%E7%B3%BB%E5%88%86%E6%9E%90_20260130195623/">
+                <small>AI</small>
+                <strong>RAG 与 n8n 的关系分析</strong>
+                <p>很多人在接触 RAG（Retrieval-Augmented Generation）之后，会下意识地联想到 n8n、Zapier...</p>
+                <span aria-hidden="true">→</span>
+              </a>
+            
+          </div>
+        </aside>
+      
+
+      
+      <nav class="post-neighbors" aria-label="相邻文章">
+        <span></span>
+        
+          <a href="../../D-Orginals/261023204646/"><small>更早一篇 →</small><strong>我给 Excalidraw 加上了纸张：用 Baiban 整理讲义、笔记和方案</strong></a>
+        
+      </nav>
+      
+
+      <footer class="post-end-nav" aria-label="文章尾部导航">
+        <div><strong>读至此处</strong></div>
+        <nav>
+          <a href="../000000学习笔记目录/">继续逛格物札记</a>
+          <a href="../../archive/">返回全部文章</a>
+          <a href="../../feed.xml">RSS 订阅</a>
+          <a href="#article-top">回到顶部 ↑</a>
+        </nav>
+      </footer>
+    </div>
+
+    
+      <aside class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+        <div class="md-sidebar__scrollwrap">
+          <div class="md-sidebar__inner">
+            <nav class="md-nav md-nav--secondary" aria-label="本文目录">
+              <div class="md-nav__title">本文目录</div>
+              <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+                
+                  <li class="md-nav__item">
+  <a href="#gpt-adavoyager-codex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        一、GPT-Ada、Voyager 和 Codex 有什么关系？
+      
+    </span>
+  </a>
+  
+</li>
+                
+                  <li class="md-nav__item">
+  <a href="#gpt-ada_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        二、GPT-Ada 能完成哪些工程任务？
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="二、GPT-Ada 能完成哪些工程任务？">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-javascript" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 用两天时间开发一个 JavaScript 引擎
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 在面积有限的芯片上，让处理器跑得更快
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-gpu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 不换硬件，让同一批 GPU 完成更多计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 让游戏里的木鸭碎得更自然
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+                
+                  <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        三、遇到没有标准答案的科学问题，它能帮上什么忙？
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="三、遇到没有标准答案的科学问题，它能帮上什么忙？">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        宇宙学研究中的稳定性问题
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        粒子物理模拟中的额外粒子
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+                
+                  <li class="md-nav__item">
+  <a href="#gpt-ada-gpt-63-astra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        四、GPT-Ada 比 GPT-6.3 Astra 强多少？
+      
+    </span>
+  </a>
+  
+</li>
+                
+                  <li class="md-nav__item">
+  <a href="#gpt-ada_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        五、普通用户现在能用 GPT-Ada 吗？
+      
+    </span>
+  </a>
+  
+</li>
+                
+              </ul>
+            </nav>
+            <a class="post-return" href="../../archive/">← 返回文章库</a>
+          </div>
+        </div>
+      </aside>
+    
+  </div>
+
+  <div class="article-toc" data-article-toc hidden>
+    <button
+      type="button"
+      class="article-toc-fab"
+      data-article-toc-button
+      aria-label="打开本文目录"
+      aria-controls="article-toc-sheet"
+      aria-expanded="false"
+    >
+      <span class="article-toc-fab-icon" aria-hidden="true"></span>
+      <span class="article-toc-fab-label">目录</span>
+    </button>
+
+    <div class="article-toc-backdrop" data-article-toc-close aria-hidden="true"></div>
+
+    <section
+      id="article-toc-sheet"
+      class="article-toc-sheet"
+      role="dialog"
+      aria-labelledby="article-toc-title"
+      aria-modal="true"
+      aria-hidden="true"
+      inert
+    >
+      <header class="article-toc-sheet-header">
+        <h2 id="article-toc-title" class="article-toc-sheet-title">本文目录</h2>
+        <div class="article-toc-sheet-actions">
+          <button
+            type="button"
+            class="article-toc-search-toggle"
+            data-article-toc-search-toggle
+            aria-label="检索本文目录"
+            aria-controls="article-toc-search-panel"
+            aria-expanded="false"
+          >
+            <span class="article-toc-search-toggle-icon" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="article-toc-close"
+            data-article-toc-close
+            aria-label="关闭本文目录"
+          ></button>
+        </div>
+      </header>
+      <div
+        id="article-toc-search-panel"
+        class="article-toc-search"
+        data-article-toc-search-panel
+        hidden
+      >
+        <input
+          id="article-toc-search"
+          class="article-toc-search-input"
+          data-article-toc-search
+          type="search"
+          placeholder="检索目录"
+          aria-label="检索本文目录"
+          aria-controls="article-toc-content"
+          autocomplete="off"
+          spellcheck="false"
+        >
+        <output
+          class="article-toc-search-status"
+          data-article-toc-search-status
+          for="article-toc-search"
+          aria-live="polite"
+        ></output>
+      </div>
+      <nav
+        id="article-toc-content"
+        class="article-toc-content"
+        data-article-toc-content
+        aria-label="本文目录"
+      >
+        <p class="article-toc-empty" data-article-toc-empty hidden>未找到匹配的目录</p>
+      </nav>
+    </section>
+  </div>
+  </div>
+
+    </article>
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+<footer class="garden-colophon">
+  <div class="garden-colophon__inner">
+    <div><strong>Mon 的数字花园</strong><p>独处 · 观察 · 前行</p></div>
+    <nav aria-label="页脚导航">
+      <a href="../../about/">关于我</a>
+      <a href="../../archive/">全部文章</a>
+      <a href="../../feed.xml">RSS 订阅 ↗</a>
+      <a href="https://github.com/NN66kk/Mon-Blog" target="_blank" rel="noopener noreferrer">GitHub ↗<span class="sr-only">（新窗口）</span></a>
+    </nav>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.tracking", "navigation.instant", "navigation.path", "toc.follow", "search.highlight", "content.code.copy", "content.code.annotate"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js?v=ab3e8c49fdbc"></script>
+      
+        <script src="../../javascripts/share-link.js?v=33afc99ccac0"></script>
+      
+        <script src="../../javascripts/article-toc.js?v=b7b355965957"></script>
+      
+        <script src="../../javascripts/archive-filter.js?v=577b3b46a037"></script>
+      
+        <script src="../../javascripts/site-ui.js?v=e12d320935ac"></script>
+      
+        <script src="../../javascripts/mermaid.js?v=e4dfdf23449a" type="module"></script>
+      
+        <script src="../../javascripts/garden.js?v=08eb9c14263e"></script>
+      
+        <script src="../../javascripts/reading.js?v=c87e7a7b1f79"></script>
+      
+    
+  </body>
+</html>
